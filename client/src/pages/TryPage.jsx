@@ -1,0 +1,323 @@
+import { useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
+import "./try.css";
+
+/**
+ * Free lane — the no-login "try it" experience, wired to the guest-ai helper.
+ *
+ * It uploads your file to the small helper service, which reads it, indexes it
+ * and answers questions from it with page citations. Nothing is stored — close
+ * the tab and the helper forgets it.
+ *
+ * The helper runs locally (start it with:  cd guest-ai  &&  npm start ).
+ * If you run it on a different port, change API below.
+ */
+const API = "http://localhost:8787";
+
+const TRACE = ["Reading your question", "Searching your document", "Writing an answer from the passages found"];
+const CHIPS = ["Summarize this document", "What are the key points?", "What dates or amounts are mentioned?"];
+
+function shorten(name) {
+  if (name.length <= 24) return name;
+  const dot = name.lastIndexOf(".");
+  const ext = dot > -1 ? name.slice(dot) : "";
+  return name.slice(0, 20) + "…" + ext;
+}
+
+export default function TryPage() {
+  const [docs, setDocs] = useState([]);           // {id,name,short,status,stage,sessionId,pages}
+  const [activeSession, setActiveSession] = useState(null);
+  const [activeName, setActiveName] = useState("");
+  const [messages, setMessages] = useState([]);
+  const [input, setInput] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [drag, setDrag] = useState(false);
+
+  const idRef = useRef(1);
+  const answered = useRef(0);
+  const upsellShown = useRef(false);
+  const scrollRef = useRef(null);
+  const fileRef = useRef(null);
+  const nid = () => "m" + idRef.current++;
+  const hasReadyDoc = docs.some((d) => d.status === "ready");
+
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [messages]);
+
+  // ------------------------------- upload -------------------------------
+  async function uploadFile(file) {
+    const id = nid();
+    setDocs((d) => [{ id, name: file.name, short: shorten(file.name), status: "processing", stage: "Uploading…" }, ...d]);
+
+    const stages = ["Extracting text…", "Splitting into passages…", "Creating embeddings…"];
+    let si = 0;
+    const iv = setInterval(() => {
+      if (si < stages.length) { const s = stages[si]; si++; setDocs((d) => d.map((x) => (x.id === id ? { ...x, stage: s } : x))); }
+    }, 750);
+
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      const r = await fetch(API + "/guest/upload", { method: "POST", body: fd });
+      const data = await r.json();
+      clearInterval(iv);
+      if (!r.ok) throw new Error(data.error || "Upload failed");
+      setDocs((d) => d.map((x) => (x.id === id ? { ...x, status: "ready", stage: `Ready · ${data.pages} page${data.pages === 1 ? "" : "s"}`, sessionId: data.sessionId, pages: data.pages } : x)));
+      setActiveSession(data.sessionId);
+      setActiveName(file.name);
+    } catch (e) {
+      clearInterval(iv);
+      const down = /failed to fetch|networkerror|load failed/i.test(e.message);
+      setDocs((d) => d.map((x) => (x.id === id ? { ...x, status: "error", stage: down ? "Helper not running" : "Couldn't read this file" } : x)));
+    }
+  }
+
+  function onFile(e) {
+    const f = e.target.files && e.target.files[0];
+    if (f) uploadFile(f);
+    e.target.value = "";
+  }
+  function onDrop(e) {
+    e.preventDefault();
+    setDrag(false);
+    const f = e.dataTransfer.files && e.dataTransfer.files[0];
+    if (f) uploadFile(f);
+  }
+
+  // -------------------------------- ask --------------------------------
+  async function ask(raw) {
+    const q = (raw || "").trim();
+    if (!q || busy) return;
+
+    if (!activeSession) {
+      setMessages((m) => [...m, { id: nid(), role: "user", text: q }, { id: nid(), role: "bot", phase: "nodoc" }]);
+      return;
+    }
+
+    setBusy(true);
+    const botId = nid();
+    setMessages((m) => [...m, { id: nid(), role: "user", text: q }, { id: botId, role: "bot", phase: "thinking", traceStep: 0 }]);
+
+    let step = 0;
+    const iv = setInterval(() => {
+      step = Math.min(step + 1, TRACE.length - 1);
+      setMessages((m) => m.map((x) => (x.id === botId ? { ...x, traceStep: step } : x)));
+    }, 650);
+
+    try {
+      const r = await fetch(API + "/guest/ask", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sessionId: activeSession, question: q }),
+      });
+      const data = await r.json();
+      clearInterval(iv);
+      if (!r.ok) throw new Error(data.error || "Request failed");
+
+      if (data.refused) {
+        setMessages((m) => m.map((x) => (x.id === botId ? { ...x, phase: "refusal", reason: data.reason } : x)));
+      } else {
+        setMessages((m) => m.map((x) => (x.id === botId ? { ...x, phase: "answer", answer: data.answer, sources: data.sources || [] } : x)));
+      }
+      answered.current++;
+      if (answered.current >= 2 && !upsellShown.current) {
+        upsellShown.current = true;
+        setMessages((m) => [...m, { id: nid(), role: "upsell" }]);
+      }
+    } catch (e) {
+      clearInterval(iv);
+      const down = /failed to fetch|networkerror|load failed/i.test(e.message);
+      setMessages((m) => m.map((x) => (x.id === botId ? { ...x, phase: "error", down, error: e.message } : x)));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function send() {
+    const v = input;
+    setInput("");
+    ask(v);
+  }
+
+  return (
+    <div className="mg-try">
+      <div className="mg-sessionbar">
+        <span className="mg-flash" />
+        This is your private free session — nothing is saved. Close the tab and it&apos;s gone.
+        <Link to="/register">Create an account to keep it →</Link>
+      </div>
+
+      <div className="mg-applayout">
+        {/* documents */}
+        <aside className="mg-docside">
+          <h3>
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none"><path d="M4 7a2 2 0 012-2h4l2 2h6a2 2 0 012 2v8a2 2 0 01-2 2H6a2 2 0 01-2-2V7z" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" /></svg>
+            Your documents
+          </h3>
+
+          <div
+            className={"mg-drop" + (drag ? " mg-drag" : "")}
+            role="button" tabIndex={0}
+            onClick={() => fileRef.current && fileRef.current.click()}
+            onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); fileRef.current && fileRef.current.click(); } }}
+            onDragOver={(e) => { e.preventDefault(); setDrag(true); }}
+            onDragLeave={() => setDrag(false)}
+            onDrop={onDrop}
+          >
+            <div className="mg-ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M12 16V4M12 4L7 9M12 4l5 5" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /><path d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" /></svg></div>
+            <b>Add a document</b>
+            <small>Drag a file here, or click to browse</small>
+          </div>
+          <input ref={fileRef} type="file" style={{ display: "none" }} accept=".pdf,.txt,.csv,.md" onChange={onFile} />
+
+          <div className="mg-doclist">
+            {docs.map((d) => (
+              <div
+                key={d.id}
+                className={"mg-doc" + (d.status === "ready" ? " mg-ready" : "") + (d.status === "error" ? " mg-error" : "") + (d.sessionId && d.sessionId === activeSession ? " mg-active" : "")}
+                onClick={() => { if (d.status === "ready") { setActiveSession(d.sessionId); setActiveName(d.name); } }}
+              >
+                <span className="mg-fi" aria-hidden="true">
+                  <svg width="34" height="40" viewBox="0 0 34 40" fill="none"><rect x="1" y="1" width="32" height="38" rx="4" fill="var(--surface)" stroke="var(--line)" strokeWidth="2" /><rect x="7" y="9" width="20" height="3" rx="1.5" fill="var(--yellow)" /><rect x="7" y="16" width="20" height="2.5" rx="1.25" fill="var(--line)" /><rect x="7" y="22" width="14" height="2.5" rx="1.25" fill="var(--line)" /></svg>
+                </span>
+                <div style={{ minWidth: 0 }}>
+                  <div className="mg-fn">{d.short}</div>
+                  <div className="mg-st"><span className="mg-dp" /> {d.stage}</div>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div className="mg-tip">Add a PDF, text or CSV file. It&apos;s read in memory for this session only — nothing is saved.</div>
+        </aside>
+
+        {/* chat */}
+        <section className="mg-chat">
+          <div className="mg-scroll" ref={scrollRef}>
+            <div className="mg-chatwrap">
+              {messages.length === 0 && (
+                <div className="mg-empty">
+                  <div className="mg-orb"><svg width="34" height="34" viewBox="0 0 24 24" fill="none"><path d="M8 10h8M8 14h5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /><path d="M21 12a8 8 0 01-8 8H5l-1.5 1.5A1 1 0 012 20.8V12a8 8 0 018-8h3a8 8 0 018 8z" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" /></svg></div>
+                  {hasReadyDoc ? (
+                    <>
+                      <h2>Ask {activeName ? "“" + shorten(activeName) + "”" : "your document"} anything</h2>
+                      <p>I&apos;ll answer only from this document and show you the page behind every claim.</p>
+                      <div className="mg-chips">
+                        {CHIPS.map((q) => (<button key={q} className="mg-chip" onClick={() => ask(q)}>{q}</button>))}
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <h2>Add a document to begin</h2>
+                      <p>Drop a PDF, text or CSV file into the panel on the left. Once it&apos;s ready, ask it anything and every answer cites the page it came from.</p>
+                    </>
+                  )}
+                </div>
+              )}
+
+              {messages.map((m) => {
+                if (m.role === "user") {
+                  return (
+                    <div key={m.id} className="mg-msg mg-user">
+                      <div className="mg-av">You</div>
+                      <div className="mg-content">{m.text}</div>
+                    </div>
+                  );
+                }
+                if (m.role === "upsell") {
+                  return (
+                    <div key={m.id} className="mg-upsell">
+                      <div className="mg-utext"><b>Want to keep this conversation?</b><span>Create a free account and your documents and chat history are saved into your first workspace.</span></div>
+                      <Link className="mg-btn mg-btn-grape" to="/register">Save it</Link>
+                    </div>
+                  );
+                }
+                return (
+                  <div key={m.id} className="mg-msg mg-bot">
+                    <div className="mg-av">M</div>
+                    <div className="mg-content">
+                      {m.phase === "thinking" && (
+                        <div className="mg-trace">
+                          {TRACE.map((label, i) => (
+                            <div key={i} className={"mg-s" + (i < m.traceStep ? " mg-done" : i === m.traceStep ? " mg-active" : "")}>
+                              <span className="mg-ri">
+                                {i < m.traceStep
+                                  ? <svg width="15" height="15" viewBox="0 0 24 24" fill="none"><path d="M5 12l5 5L19 7" stroke="var(--aqua)" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
+                                  : i === m.traceStep ? <span className="mg-spin" /> : null}
+                              </span>
+                              {i <= m.traceStep ? label : ""}
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
+                      {m.phase === "answer" && (
+                        <>
+                          <div className="mg-ans">{m.answer}</div>
+                          {m.sources.length > 0 && (
+                            <div className="mg-ansrc">
+                              <div className="mg-lbl">{m.sources.length === 1 ? "1 source" : m.sources.length + " sources"}</div>
+                              {m.sources.map((s) => (
+                                <div className="mg-src" key={s.index}>
+                                  <span className="mg-ix">{s.index}</span>
+                                  <span>
+                                    <span className="mg-fn">{s.filename}</span>
+                                    <span className="mg-pg">page {s.page} · <b>{s.score}% match</b></span>
+                                    <span className="mg-snip">“{s.snippet}…”</span>
+                                  </span>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </>
+                      )}
+
+                      {m.phase === "refusal" && (
+                        <div className="mg-refusal">
+                          <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M12 8v5" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" /><circle cx="12" cy="16.5" r="1.3" fill="currentColor" /><path d="M12 3l9 16H3L12 3z" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" /></svg>
+                          <div>I couldn&apos;t find anything about that in this document, so I&apos;m not going to guess.<div className="mg-floor">{m.reason}</div></div>
+                        </div>
+                      )}
+
+                      {m.phase === "nodoc" && (
+                        <div className="mg-berror">
+                          <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M12 8v5" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" /><circle cx="12" cy="16.5" r="1.3" fill="currentColor" /><circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="2" /></svg>
+                          <div>Add a document first — drop a file into the panel on the left, then ask away.</div>
+                        </div>
+                      )}
+
+                      {m.phase === "error" && (
+                        <div className="mg-berror">
+                          <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M12 8v5" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" /><circle cx="12" cy="16.5" r="1.3" fill="currentColor" /><path d="M12 3l9 16H3L12 3z" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" /></svg>
+                          <div>{m.down ? <>Can&apos;t reach the helper service. Start it in a terminal: <code>cd guest-ai</code> then <code>npm start</code>, and try again.</> : "Something went wrong: " + m.error}</div>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="mg-composer">
+            <div className="mg-inner">
+              <textarea
+                rows={1}
+                placeholder={hasReadyDoc ? "Ask about the document…" : "Add a document first, then ask…"}
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }}
+              />
+              <button className="mg-send" aria-label="Send" disabled={busy || !input.trim()} onClick={send}>
+                <svg width="19" height="19" viewBox="0 0 24 24" fill="none"><path d="M5 12h14M13 6l6 6-6 6" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></svg>
+              </button>
+            </div>
+            <div className="mg-foot">Answers come only from your uploaded document · nothing is stored</div>
+          </div>
+        </section>
+      </div>
+    </div>
+  );
+}

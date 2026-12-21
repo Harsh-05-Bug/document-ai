@@ -1,0 +1,210 @@
+/* ============================================================================
+   Marginal — free-lane helper service ("the brain" for the no-login lane)
+   ----------------------------------------------------------------------------
+   What it does, in plain terms:
+     1. Takes a file you upload (PDF / txt / csv / md)
+     2. Pulls the text out and splits it into small passages (per page)
+     3. Turns each passage into a vector with Gemini's embedding model
+     4. When you ask a question, it finds the closest passages and asks
+        Gemini to answer USING ONLY those passages — with page citations
+     5. If nothing is relevant enough, it refuses instead of guessing
+
+   Everything lives in memory for the session only. Nothing is written to disk
+   or a database, which matches the "gone when you close the tab" design.
+
+   It reuses the SAME Gemini key your main app uses. Copy your ai-service/.env
+   into this folder (or just set OPENAI_API_KEY below).
+   ============================================================================ */
+
+import express from "express";
+import cors from "cors";
+import multer from "multer";
+import OpenAI from "openai";
+import dotenv from "dotenv";
+import { createRequire } from "module";
+import { randomUUID } from "crypto";
+
+dotenv.config();
+// pdf-parse's package entry runs test code on import; load its lib file directly.
+const require = createRequire(import.meta.url);
+const pdfParse = require("pdf-parse/lib/pdf-parse.js");
+
+// ---- configuration (reuses your ai-service/.env names, with safe defaults) ----
+const PORT = process.env.GUEST_PORT || 8787;
+const API_KEY = process.env.OPENAI_API_KEY || "";
+const BASE_URL = process.env.OPENAI_BASE_URL || "https://generativelanguage.googleapis.com/v1beta/openai/";
+const EMBEDDING_MODEL = process.env.EMBEDDING_MODEL || "gemini-embedding-001";
+const EMBEDDING_DIM = Number(process.env.EMBEDDING_DIM || 1536);
+const LLM_MODEL = process.env.LLM_MODEL || "gemini-3.1-flash-lite";
+const TOP_K = Number(process.env.TOP_K || 5);
+const THRESHOLD = Number(process.env.SIMILARITY_THRESHOLD || 0.35);
+const CHUNK_WORDS = Number(process.env.CHUNK_TOKENS || 600);
+const OVERLAP_WORDS = Number(process.env.CHUNK_OVERLAP || 80);
+// MOCK=1 runs without calling Gemini (used for local testing only).
+const MOCK = process.env.MOCK === "1" || API_KEY.toLowerCase() === "mock";
+
+const client = MOCK ? null : new OpenAI({ apiKey: API_KEY, baseURL: BASE_URL });
+
+// ---- in-memory session store (nothing persisted) ----
+const sessions = new Map(); // sessionId -> { filename, chunks:[{text,page,embedding}], created }
+const TTL_MS = 2 * 60 * 60 * 1000; // forget a session after 2h of inactivity
+setInterval(() => {
+  const now = Date.now();
+  for (const [id, s] of sessions) if (now - s.created > TTL_MS) sessions.delete(id);
+}, 10 * 60 * 1000).unref();
+
+// ---------------------------- text extraction ----------------------------
+async function extractPages(buf, name) {
+  const lower = name.toLowerCase();
+  if (lower.endsWith(".pdf")) {
+    const pages = [];
+    await pdfParse(buf, {
+      // called once per page; we collect each page's text separately
+      pagerender: async (pageData) => {
+        const tc = await pageData.getTextContent({ normalizeWhitespace: true });
+        let lastY = null, text = "";
+        for (const item of tc.items) {
+          const y = item.transform[5];
+          if (lastY !== null && Math.abs(y - lastY) > 5) text += "\n";
+          text += item.str + " ";
+          lastY = y;
+        }
+        pages.push(text.trim());
+        return text;
+      },
+    });
+    return pages.length ? pages : [""];
+  }
+  // txt / csv / md / anything else readable: treat as a single "page"
+  return [buf.toString("utf8")];
+}
+
+// -------------------------------- chunking --------------------------------
+function chunkPage(text, page) {
+  const words = text.split(/\s+/).filter(Boolean);
+  const chunks = [];
+  if (words.length === 0) return chunks;
+  const step = Math.max(1, CHUNK_WORDS - OVERLAP_WORDS);
+  for (let i = 0; i < words.length; i += step) {
+    const slice = words.slice(i, i + CHUNK_WORDS);
+    if (slice.length < 8 && chunks.length) break; // skip tiny trailing scraps
+    chunks.push({ text: slice.join(" "), page });
+    if (i + CHUNK_WORDS >= words.length) break;
+  }
+  return chunks;
+}
+
+// ------------------------------- embeddings -------------------------------
+function fakeVec(t) {
+  // deterministic pseudo-embedding for MOCK mode only
+  const v = new Array(EMBEDDING_DIM).fill(0);
+  for (let i = 0; i < t.length; i++) v[i % EMBEDDING_DIM] += (t.charCodeAt(i) % 17) - 8;
+  const n = Math.hypot(...v) || 1;
+  return v.map((x) => x / n);
+}
+async function embed(texts) {
+  if (MOCK) return texts.map(fakeVec);
+  const out = [];
+  for (let i = 0; i < texts.length; i += 50) {
+    const batch = texts.slice(i, i + 50);
+    const r = await client.embeddings.create({ model: EMBEDDING_MODEL, input: batch, dimensions: EMBEDDING_DIM });
+    for (const d of r.data) out.push(d.embedding);
+  }
+  return out;
+}
+function cosine(a, b) {
+  let dot = 0, na = 0, nb = 0;
+  for (let i = 0; i < a.length; i++) { dot += a[i] * b[i]; na += a[i] * a[i]; nb += b[i] * b[i]; }
+  return dot / (Math.sqrt(na) * Math.sqrt(nb) || 1);
+}
+
+// ------------------------------- generation -------------------------------
+const REFUSAL_PHRASE = "I couldn't find that in this document";
+async function generate(question, passages) {
+  if (MOCK) return `Based on the document: ${passages[0].text.slice(0, 120)}… [1] (mock answer — your real key will give a proper response).`;
+  const context = passages.map((p, i) => `[${i + 1}] (page ${p.page})\n${p.text}`).join("\n\n");
+  const system =
+    `You answer questions strictly from the passages provided from the user's document. ` +
+    `Use only what the passages say; never add outside facts. Cite sources inline like [1], [2]. ` +
+    `If the passages do not contain the answer, reply with exactly: "${REFUSAL_PHRASE}."`;
+  const user = `Passages:\n${context}\n\nQuestion: ${question}`;
+  const r = await client.chat.completions.create({
+    model: LLM_MODEL,
+    messages: [{ role: "system", content: system }, { role: "user", content: user }],
+    temperature: 0.2,
+  });
+  return (r.choices[0].message.content || "").trim();
+}
+
+// --------------------------------- server ---------------------------------
+const app = express();
+app.use(cors());
+app.use(express.json({ limit: "2mb" }));
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 20 * 1024 * 1024 } });
+
+app.get("/health", (_req, res) => res.json({ status: "ok", mock: MOCK, model: LLM_MODEL }));
+
+app.post("/guest/upload", upload.single("file"), async (req, res) => {
+  try {
+    if (!req.file) return res.status(400).json({ error: "No file uploaded." });
+    const name = req.file.originalname;
+    const pages = await extractPages(req.file.buffer, name);
+    const chunks = [];
+    pages.forEach((text, i) => chunkPage(text, i + 1).forEach((c) => chunks.push(c)));
+    if (chunks.length === 0) return res.status(422).json({ error: "Couldn't read any text from that file. If it's a scanned PDF, it has no selectable text." });
+
+    const vectors = await embed(chunks.map((c) => c.text));
+    chunks.forEach((c, i) => (c.embedding = vectors[i]));
+
+    const sessionId = randomUUID();
+    sessions.set(sessionId, { filename: name, chunks, created: Date.now() });
+    res.json({ sessionId, filename: name, pages: pages.length, chunks: chunks.length });
+  } catch (e) {
+    console.error("upload error:", e.message);
+    res.status(500).json({ error: "Couldn't process that file: " + e.message });
+  }
+});
+
+app.post("/guest/ask", async (req, res) => {
+  try {
+    const { sessionId, question } = req.body || {};
+    const s = sessions.get(sessionId);
+    if (!s) return res.status(404).json({ error: "This session expired. Please upload the document again." });
+    if (!question || !question.trim()) return res.status(400).json({ error: "Empty question." });
+
+    s.created = Date.now(); // touch, so it doesn't expire mid-chat
+    const [qv] = await embed([question]);
+    const ranked = s.chunks
+      .map((c) => ({ ...c, score: cosine(qv, c.embedding) }))
+      .sort((a, b) => b.score - a.score);
+
+    const top = ranked.slice(0, TOP_K).filter((c) => c.score >= THRESHOLD);
+    if (top.length === 0) {
+      return res.json({ refused: true, reason: `No passage cleared the ${Math.round(THRESHOLD * 100)}% relevance floor, so the model was never asked.` });
+    }
+
+    const answer = await generate(question, top);
+    if (answer.toLowerCase().startsWith(REFUSAL_PHRASE.toLowerCase())) {
+      return res.json({ refused: true, reason: "The model couldn't find this in the retrieved passages." });
+    }
+
+    const sources = top.map((c, i) => ({
+      index: i + 1,
+      filename: s.filename,
+      page: c.page,
+      score: Math.round(c.score * 100),
+      snippet: c.text.slice(0, 160).trim(),
+    }));
+    res.json({ answer, sources });
+  } catch (e) {
+    console.error("ask error:", e.message);
+    res.status(500).json({ error: "Couldn't answer that: " + e.message });
+  }
+});
+
+app.listen(PORT, () => {
+  console.log(`\n  Marginal guest-ai running on http://localhost:${PORT}`);
+  console.log(`  Mode: ${MOCK ? "MOCK (no Gemini calls)" : "LIVE via " + BASE_URL}`);
+  if (!MOCK && !API_KEY) console.log("  ⚠  No OPENAI_API_KEY set — add it to guest-ai/.env\n");
+  else console.log("");
+});
