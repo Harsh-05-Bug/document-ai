@@ -123,7 +123,20 @@ export default function TryPage() {
       if (data.refused) {
         setMessages((m) => m.map((x) => (x.id === botId ? { ...x, phase: "refusal", reason: data.reason } : x)));
       } else {
-        setMessages((m) => m.map((x) => (x.id === botId ? { ...x, phase: "answer", answer: data.answer, sources: data.sources || [] } : x)));
+        const full = data.answer || "";
+        const words = full.split(/(\s+)/); // keep the whitespace tokens
+        setMessages((m) => m.map((x) => (x.id === botId ? { ...x, phase: "answer", answer: full, sources: data.sources || [], revealed: 0, streaming: true } : x)));
+        // reveal the answer word by word for a live, "typing" feel
+        let i = 0;
+        const rv = setInterval(() => {
+          i += 2; // words and spaces alternate, so advance two tokens per tick
+          if (i >= words.length) {
+            clearInterval(rv);
+            setMessages((m) => m.map((x) => (x.id === botId ? { ...x, revealed: words.length, streaming: false } : x)));
+          } else {
+            setMessages((m) => m.map((x) => (x.id === botId ? { ...x, revealed: i } : x)));
+          }
+        }, 30);
       }
       answered.current++;
       if (answered.current >= 2 && !upsellShown.current) {
@@ -266,8 +279,11 @@ export default function TryPage() {
 
                       {m.phase === "answer" && (
                         <>
-                          <div className="mg-ans">{m.answer}</div>
-                          {m.sources.length > 0 && (
+                          <div className="mg-ans">
+                            {m.streaming ? m.answer.split(/(\s+)/).slice(0, m.revealed).join("") : m.answer}
+                            {m.streaming && <span className="mg-caret" />}
+                          </div>
+                          {!m.streaming && m.sources.length > 0 && (
                             <div className="mg-ansrc">
                               <div className="mg-lbl">{m.sources.length === 1 ? "1 source" : m.sources.length + " sources"}</div>
                               {m.sources.map((s) => (
