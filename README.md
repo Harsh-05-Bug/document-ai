@@ -7,7 +7,9 @@ get an answer drawn only from documents **you are allowed to read**, with the
 file and page cited for every claim.
 
 **Live demo:** [document-ai-red.vercel.app](https://document-ai-red.vercel.app)
-— sign up, create a workspace, upload something and ask about it.
+— sign up, create a workspace, upload something and ask about it. Or skip the
+sign-up entirely: the **free lane** lets anyone drop in a document and chat with
+it on the spot, session-only.
 
 ![An answer with cited sources, page numbers and similarity scores](docs/screenshot.png)
 
@@ -21,6 +23,9 @@ test suite rather than a claim.
 
 ## Highlights
 
+- **Try it with no sign-up.** A free lane lets anyone drop in one document and
+  chat with it immediately — read in memory, nothing stored. Creating an account
+  carries that document into a saved workspace.
 - **Workspace isolation, verified by tests.** Every document, folder and
   conversation belongs to exactly one workspace. Owning one grants nothing
   in another, and the boundary is applied inside the similarity search rather
@@ -47,13 +52,15 @@ test suite rather than a claim.
 
 | Service | Stack | Responsibility |
 |---|---|---|
-| `client/` | React + Vite | UI |
-| `server/` | Node + Express | auth, workspaces, documents, permissions, analytics — the only service the browser talks to |
+| `client/` | React + Vite | UI, incl. the landing page and the free no-login lane |
+| `guest-ai/` | Node + Express | the free lane's helper: reads one uploaded file in memory, embeds and answers it with citations; no database, nothing persisted |
+| `server/` | Node + Express | auth, workspaces, documents, permissions, analytics — the only service the signed-in browser talks to |
 | `ai-service/` | Python + FastAPI | extraction, chunking, embeddings, retrieval, RAG, summarisation |
 | Postgres 17 | + pgvector | relational data and embeddings in one database |
 
 Deployed as: Postgres on **Neon**, file storage on **Supabase Storage**
-(S3-compatible), both services on **Render**, client on **Vercel**.
+(S3-compatible), the backend services (`server`, `ai-service`, `guest-ai`) on
+**Render**, client on **Vercel**.
 
 ### How a question gets answered
 
