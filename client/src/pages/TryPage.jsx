@@ -36,6 +36,7 @@ export default function TryPage() {
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [drag, setDrag] = useState(false);
+  const [copiedId, setCopiedId] = useState(null);
 
   const idRef = useRef(1);
   const answered = useRef(0);
@@ -158,6 +159,14 @@ export default function TryPage() {
     const v = input;
     setInput("");
     ask(v);
+  }
+
+  function copyAnswer(id, text) {
+    if (!navigator.clipboard) return;
+    navigator.clipboard.writeText(text).then(() => {
+      setCopiedId(id);
+      setTimeout(() => setCopiedId((c) => (c === id ? null : c)), 1500);
+    }).catch(() => {});
   }
 
   // Called when the guest clicks a "Save it" / "Create an account" link.
@@ -285,6 +294,14 @@ export default function TryPage() {
                             {m.streaming ? m.answer.split(/(\s+)/).slice(0, m.revealed).join("") : m.answer}
                             {m.streaming && <span className="mg-caret" />}
                           </div>
+                          {!m.streaming && (
+                            <div className="mg-actions">
+                              <button className="mg-actbtn" onClick={() => copyAnswer(m.id, m.answer)}>
+                                <svg width="13" height="13" viewBox="0 0 24 24" fill="none"><rect x="9" y="9" width="11" height="11" rx="2" stroke="currentColor" strokeWidth="2" /><path d="M5 15V5a2 2 0 012-2h8" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>
+                                {copiedId === m.id ? "Copied!" : "Copy"}
+                              </button>
+                            </div>
+                          )}
                           {!m.streaming && m.sources.length > 0 && (
                             <div className="mg-ansrc">
                               <div className="mg-lbl">{m.sources.length === 1 ? "1 source" : m.sources.length + " sources"}</div>
