@@ -3,6 +3,9 @@ import { Link, useNavigate } from "react-router-dom";
 import { register } from "../api/auth.api.js";
 import { useAuth } from "../context/AuthContext.jsx";
 import { PENDING_INVITE_KEY } from "./JoinPage.jsx";
+import AuthLayout from "./AuthLayout.jsx";
+import { takeGuestHandoff } from "./guestHandoff.js";
+import { uploadDocument } from "../api/documents.api.js";
 
 export default function RegisterPage() {
   const { signIn } = useAuth();
@@ -25,6 +28,15 @@ export default function RegisterPage() {
       const payload = pendingInvite ? { ...form, workspaceName: "" } : form;
       const { token, user, workspace } = await register(payload);
       signIn(token, user, [workspace]);
+
+      // Came from the free lane via "Save it"? Push that document into the
+      // brand-new workspace before landing on the documents page. The upload
+      // interceptor attaches the new token + workspace automatically.
+      const handoff = pendingInvite ? null : takeGuestHandoff();
+      if (handoff && handoff.file) {
+        try { await uploadDocument(handoff.file); } catch { /* non-fatal — they can re-upload from Documents */ }
+      }
+
       navigate(pendingInvite ? `/join/${pendingInvite}` : "/documents", { replace: true });
     } catch (err) {
       setError(err.message);
@@ -33,28 +45,30 @@ export default function RegisterPage() {
   }
 
   return (
-    <div className="auth">
-      <form className="auth-card" onSubmit={submit}>
-        <h1>Create an account</h1>
-        <p className="notice">
+    <AuthLayout>
+      <form onSubmit={submit}>
+        <h1>Create your account</h1>
+        <p className="lead">
           {pendingInvite
             ? "Sign up and we'll take you straight into the workspace you were invited to."
-            : "You'll get a workspace of your own — a shared space for a class, a team or a group of friends. Invite people to it once you're in."}
+            : "You'll get a workspace of your own — a shared space for a class, a team or a group of friends."}
         </p>
 
-        <div className="field">
+        <div className="mg-field">
           <label htmlFor="name">Your name</label>
           <input
             id="name"
+            className="mg-input"
             value={form.name}
             onChange={(e) => setForm({ ...form, name: e.target.value })}
           />
         </div>
 
-        <div className="field">
+        <div className="mg-field">
           <label htmlFor="email">Email</label>
           <input
             id="email"
+            className="mg-input"
             type="email"
             autoComplete="email"
             value={form.email}
@@ -63,10 +77,11 @@ export default function RegisterPage() {
           />
         </div>
 
-        <div className="field">
+        <div className="mg-field">
           <label htmlFor="password">Password</label>
           <input
             id="password"
+            className="mg-input"
             type="password"
             autoComplete="new-password"
             minLength={8}
@@ -74,43 +89,37 @@ export default function RegisterPage() {
             onChange={(e) => setForm({ ...form, password: e.target.value })}
             required
           />
-          <p className="notice" style={{ margin: "4px 0 0", fontSize: 12 }}>
-            At least 8 characters.
-          </p>
+          <p className="mg-hint">At least 8 characters.</p>
         </div>
 
         {!pendingInvite && (
-          <div className="field">
+          <div className="mg-field">
             <label htmlFor="workspaceName">Workspace name</label>
             <input
               id="workspaceName"
+              className="mg-input"
               placeholder="Physics 101"
               value={form.workspaceName}
               onChange={(e) => setForm({ ...form, workspaceName: e.target.value })}
             />
-            <p className="notice" style={{ margin: "4px 0 0", fontSize: 12 }}>
-              Optional — we'll name one after you if you leave it blank.
-            </p>
+            <p className="mg-hint">Optional — we'll name one after you if you leave it blank.</p>
           </div>
         )}
 
-        {error && <p className="error">{error}</p>}
+        {error && <p className="mg-err">{error}</p>}
 
-        <button className="primary" type="submit" disabled={busy}>
+        <button className="mg-submit" type="submit" disabled={busy}>
           {busy ? "Creating…" : "Create account"}
         </button>
 
         {busy && (
-          <p className="notice" style={{ marginTop: 12, fontSize: 13 }}>
-            This demo runs on free hosting and sleeps when idle. If it's been
-            quiet, creating your account can take up to a minute.
+          <p className="mg-hint" style={{ textAlign: "center", marginTop: 12 }}>
+            This demo runs on free hosting and sleeps when idle. If it's been quiet, creating your account can take up to a minute.
           </p>
         )}
 
-        <p className="notice" style={{ marginTop: 16, marginBottom: 0 }}>
-          Already have an account? <Link to="/login">Sign in</Link>
-        </p>
+        <p className="mg-alt">Already have an account? <Link to="/login">Sign in</Link></p>
       </form>
-    </div>
+    </AuthLayout>
   );
 }

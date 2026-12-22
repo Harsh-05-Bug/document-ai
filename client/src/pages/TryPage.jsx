@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
+import { setGuestHandoff } from "./guestHandoff.js";
 import "./try.css";
 
 /**
@@ -12,7 +13,9 @@ import "./try.css";
  * The helper runs locally (start it with:  cd guest-ai  &&  npm start ).
  * If you run it on a different port, change API below.
  */
-const API = "http://localhost:8787";
+// Local dev defaults to the helper on :8787. In production set
+// VITE_GUEST_API_URL (e.g. https://your-guest-ai.onrender.com) in the client env.
+const API = (import.meta.env && import.meta.env.VITE_GUEST_API_URL) || "http://localhost:8787";
 
 const TRACE = ["Reading your question", "Searching your document", "Writing an answer from the passages found"];
 const CHIPS = ["Summarize this document", "What are the key points?", "What dates or amounts are mentioned?"];
@@ -49,7 +52,8 @@ export default function TryPage() {
   // ------------------------------- upload -------------------------------
   async function uploadFile(file) {
     const id = nid();
-    setDocs((d) => [{ id, name: file.name, short: shorten(file.name), status: "processing", stage: "Uploading…" }, ...d]);
+    // keep the real File so "Save it" can push it into the new account later
+    setDocs((d) => [{ id, name: file.name, short: shorten(file.name), status: "processing", stage: "Uploading…", file }, ...d]);
 
     const stages = ["Extracting text…", "Splitting into passages…", "Creating embeddings…"];
     let si = 0;
@@ -141,12 +145,19 @@ export default function TryPage() {
     ask(v);
   }
 
+  // Called when the guest clicks a "Save it" / "Create an account" link.
+  // Stashes the active document's file so the register page can save it.
+  function stashForSave() {
+    const active = docs.find((d) => d.sessionId === activeSession);
+    setGuestHandoff(active && active.file ? { file: active.file, name: active.name } : null);
+  }
+
   return (
     <div className="mg-try">
       <div className="mg-sessionbar">
         <span className="mg-flash" />
         This is your private free session — nothing is saved. Close the tab and it&apos;s gone.
-        <Link to="/register">Create an account to keep it →</Link>
+        <Link to="/register" onClick={stashForSave}>Create an account to keep it →</Link>
       </div>
 
       <div className="mg-applayout">
@@ -229,8 +240,8 @@ export default function TryPage() {
                 if (m.role === "upsell") {
                   return (
                     <div key={m.id} className="mg-upsell">
-                      <div className="mg-utext"><b>Want to keep this conversation?</b><span>Create a free account and your documents and chat history are saved into your first workspace.</span></div>
-                      <Link className="mg-btn mg-btn-grape" to="/register">Save it</Link>
+                      <div className="mg-utext"><b>Want to keep this document?</b><span>Create a free account and this document is saved into your first workspace, ready whenever you come back.</span></div>
+                      <Link className="mg-btn mg-btn-grape" to="/register" onClick={stashForSave}>Save it</Link>
                     </div>
                   );
                 }

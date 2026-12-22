@@ -1,0 +1,63 @@
+/* ============================================================
+   Marginal auth pages (login + register) — bold & colorful.
+   Scoped under .mg-auth so it never touches the rest of the app.
+   ============================================================ */
+@import url("https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700;9..144,900&family=Space+Grotesk:wght@400;500;600;700&display=swap");
+
+.mg-auth{
+  --canvas:#F4F1FF; --surface:#FFFFFF; --ink:#1B1033; --muted:#6A6382; --line:#E4DEF7;
+  --grape:#6A2BF5; --grape-soft:#EDE6FF;
+  --yellow:#FFE033; --pink:#FF4D97; --tangerine:#FF7A2F; --aqua:#19D4B4;
+  --sans:"Space Grotesk",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;
+  --serif:"Fraunces",Iowan Old Style,Georgia,serif;
+  font-family:var(--sans); color:var(--ink); background:var(--canvas);
+  min-height:100vh; display:grid; grid-template-columns:1fr 1fr; -webkit-font-smoothing:antialiased;
+}
+@media (prefers-reduced-motion:reduce){.mg-auth *{animation:none!important;transition:none!important}}
+.mg-auth *{box-sizing:border-box}
+.mg-auth h1,.mg-auth h2{font-family:var(--serif);font-weight:900;letter-spacing:-.02em;margin:0;line-height:1.05}
+.mg-auth p{margin:0}
+.mg-auth a{color:inherit;text-decoration:none}
+
+/* left pitch panel */
+.mg-auth-pitch{position:relative;overflow:hidden;background:var(--ink);color:var(--canvas);padding:56px clamp(28px,4vw,64px);display:flex;flex-direction:column;justify-content:center}
+.mg-auth-pitch .mg-blob{position:absolute;border-radius:50%;filter:blur(55px);opacity:.55;pointer-events:none}
+.mg-auth-pitch .mg-blob.a{width:380px;height:380px;background:var(--grape);top:-120px;right:-90px}
+.mg-auth-pitch .mg-blob.b{width:320px;height:320px;background:var(--pink);bottom:-130px;left:-90px;opacity:.45}
+.mg-auth-brand{display:flex;align-items:center;gap:11px;font-family:var(--serif);font-weight:900;font-size:22px;color:var(--canvas);margin-bottom:34px;position:relative}
+.mg-auth-pitch h2{color:var(--canvas);font-size:clamp(28px,3.4vw,42px);max-width:15ch;position:relative}
+.mg-auth-pitch .sub{color:color-mix(in srgb,var(--canvas) 76%,transparent);font-size:16.5px;margin-top:16px;max-width:38ch;position:relative}
+.mg-auth-pitch ul{list-style:none;padding:0;margin:32px 0 0;display:grid;gap:15px;max-width:40ch;position:relative}
+.mg-auth-pitch li{display:flex;gap:13px;align-items:flex-start;font-size:15px}
+.mg-auth-pitch li .k{flex:none;width:30px;height:30px;border-radius:9px;display:grid;place-items:center;color:#2A0416}
+.mg-auth-pitch li:nth-child(1) .k{background:var(--yellow)}
+.mg-auth-pitch li:nth-child(2) .k{background:var(--pink)}
+.mg-auth-pitch li:nth-child(3) .k{background:var(--aqua)}
+.mg-auth-pitch li:nth-child(4) .k{background:var(--tangerine)}
+.mg-auth-pitch li b{font-weight:600}
+.mg-auth-pitch li span{color:color-mix(in srgb,var(--canvas) 70%,transparent);display:block;font-size:13px}
+
+/* right form panel */
+.mg-auth-form{display:flex;flex-direction:column;justify-content:center;padding:48px clamp(24px,4vw,64px)}
+.mg-auth-inner{max-width:400px;width:100%;margin:0 auto}
+.mg-auth-logo{display:none;align-items:center;gap:10px;font-family:var(--serif);font-weight:900;font-size:20px;margin-bottom:24px}
+.mg-auth-form h1{font-size:30px}
+.mg-auth-form .lead{color:var(--muted);margin-top:10px;margin-bottom:26px;font-size:15px}
+.mg-field{margin-bottom:16px}
+.mg-field label{display:block;font-size:13px;font-weight:600;margin-bottom:7px}
+.mg-input{width:100%;font:inherit;font-size:15px;padding:13px 15px;border:1.5px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink);outline:none;transition:border-color .15s}
+.mg-input:focus{border-color:var(--grape)}
+.mg-hint{margin:6px 0 0;font-size:12px;color:var(--muted)}
+.mg-err{background:color-mix(in srgb,var(--pink) 12%,var(--surface));border:1px solid color-mix(in srgb,var(--pink) 40%,var(--line));color:#9a1050;font-size:13.5px;padding:10px 13px;border-radius:11px;margin:4px 0 16px}
+.mg-submit{width:100%;justify-content:center;display:inline-flex;align-items:center;gap:9px;font-family:var(--sans);font-weight:600;font-size:16px;padding:14px 22px;border-radius:999px;border:none;background:var(--grape);color:#fff;cursor:pointer;box-shadow:0 12px 26px -12px var(--grape);transition:transform .15s,box-shadow .15s,opacity .15s}
+.mg-submit:hover:not(:disabled){transform:translateY(-1px);box-shadow:0 16px 32px -12px var(--grape)}
+.mg-submit:disabled{opacity:.6;cursor:not-allowed}
+.mg-alt{text-align:center;color:var(--muted);font-size:14px;margin-top:18px}
+.mg-alt a{color:var(--grape);font-weight:600}
+.mg-alt a:hover{text-decoration:underline}
+
+@media (max-width:980px){
+  .mg-auth{grid-template-columns:1fr}
+  .mg-auth-pitch{display:none}
+  .mg-auth-logo{display:flex}
+}
