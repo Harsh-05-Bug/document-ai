@@ -1,3 +1,4 @@
+import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import "./home.css";
 
@@ -11,8 +12,15 @@ import "./home.css";
 const TRY_PATH = "/try";
 
 export default function HomePage() {
+  const [dark, setDark] = useState(() => {
+    try { return localStorage.getItem("mg-theme") === "dark"; } catch { return false; }
+  });
+  useEffect(() => {
+    try { localStorage.setItem("mg-theme", dark ? "dark" : "light"); } catch (e) { /* ignore */ }
+  }, [dark]);
+
   return (
-    <div className="mg-home">
+    <div className={"mg-home" + (dark ? " mg-dark" : "")}>
       {/* ---------- nav ---------- */}
       <header className="mg-nav">
         <div className="mg-wrap mg-row">
@@ -30,9 +38,17 @@ export default function HomePage() {
             <a href="#how">How it works</a>
             <a href="#trust">Trust</a>
             <a href="#plans">Plans</a>
+            <a href="#faq">FAQ</a>
           </nav>
           <div className="mg-spacer" />
           <div className="mg-navcta">
+            <button className="mg-themebtn" onClick={() => setDark((d) => !d)} aria-label="Toggle dark mode" title="Toggle dark mode">
+              {dark ? (
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="4.5" stroke="currentColor" strokeWidth="2" /><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.4 1.4M17.6 17.6L19 19M19 5l-1.4 1.4M6.4 17.6L5 19" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>
+              ) : (
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M20 14.5A8 8 0 019.5 4 7 7 0 1020 14.5z" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" /></svg>
+              )}
+            </button>
             <Link className="mg-quiet" to="/login">Sign in</Link>
             <Link className="mg-btn mg-btn-pink" to={TRY_PATH}>
               Try it free
@@ -213,6 +229,38 @@ export default function HomePage() {
               </ul>
               <Link className="mg-btn mg-btn-grape mg-btn-block mg-btn-lg" to="/register">Create free account</Link>
             </div>
+          </div>
+        </div>
+      </section>
+
+      {/* ---------- faq ---------- */}
+      <section className="mg-band" id="faq">
+        <div className="mg-wrap">
+          <div className="mg-khead">
+            <div className="mg-ktag">Questions</div>
+            <h2>Good to know.</h2>
+          </div>
+          <div className="mg-faq">
+            <details>
+              <summary>Do I need an account to try it?</summary>
+              <p>No. The free lane lets you drop in a document and chat with it right away — no sign-up, and nothing is stored.</p>
+            </details>
+            <details>
+              <summary>How do I know the answers are accurate?</summary>
+              <p>Every answer is built only from passages in your document and cites the exact page. If nothing is relevant enough, Marginal says so instead of guessing.</p>
+            </details>
+            <details>
+              <summary>Is my document saved anywhere?</summary>
+              <p>In the free lane, no — it&apos;s read in memory for your session and gone when you close the tab. Create an account and your documents are kept in your private workspace.</p>
+            </details>
+            <details>
+              <summary>What kinds of files can I use?</summary>
+              <p>Text-based PDFs, plus plain text and CSV files. A scanned PDF that&apos;s only images of pages has no readable text, so it won&apos;t work.</p>
+            </details>
+            <details>
+              <summary>Can I share with my team?</summary>
+              <p>Yes. Create a workspace and invite people with a role — owner, admin, member or viewer. Everyone sees only what they&apos;re allowed to.</p>
+            </details>
           </div>
         </div>
       </section>

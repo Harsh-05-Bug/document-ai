@@ -17,6 +17,23 @@
   font-size:16px; line-height:1.55; -webkit-font-smoothing:antialiased;
   min-height:100vh;
 }
+/* dark mode (toggled via the nav button) */
+.mg-home.mg-dark{
+  --canvas:#120a26; --surface:#1b1138; --ink:#f4f1ff; --muted:#a79fc8; --line:#2c2052;
+  --grape:#9a6bff; --grape-ink:#160a2e; --grape-soft:#241a4d;
+  --shadow-lg:0 24px 60px -24px rgba(154,107,255,.5);
+}
+/* a few blocks use --ink as a dark background; keep them dark cards, not inverted */
+.mg-home.mg-dark .mg-strip,
+.mg-home.mg-dark .mg-tier.mg-save{background:#0b0518;color:#f4f1ff;border-color:#2c2052}
+.mg-home.mg-dark .mg-strip h2{color:#f4f1ff}
+.mg-home.mg-dark .mg-strip p,
+.mg-home.mg-dark .mg-strip .mg-big small,
+.mg-home.mg-dark .mg-tier.mg-save .mg-tsub{color:#a79fc8}
+.mg-home.mg-dark .mg-citechip{background:#0b0518;color:#f4f1ff}
+.mg-themebtn{width:40px;height:40px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--ink);display:grid;place-items:center;cursor:pointer;transition:border-color .15s,background .15s}
+.mg-themebtn:hover{border-color:var(--grape);background:var(--grape-soft)}
+
 @media (prefers-reduced-motion:reduce){.mg-home *,.mg-home *::before,.mg-home *::after{animation:none!important;transition:none!important}}
 .mg-home *{box-sizing:border-box}
 .mg-home h1,.mg-home h2,.mg-home h3,.mg-home h4{font-family:var(--serif);font-weight:700;letter-spacing:-.02em;margin:0;line-height:1.02}
@@ -152,6 +169,16 @@
 .mg-tier li svg{flex:none;margin-top:3px}
 .mg-tier.mg-free li svg{color:var(--pink)}.mg-tier.mg-save li svg{color:var(--aqua)}
 .mg-tier .mg-mutedli{color:var(--muted)}
+
+/* faq */
+.mg-faq{max-width:760px;margin-top:36px;display:grid;gap:12px}
+.mg-faq details{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:2px 22px;transition:border-color .15s}
+.mg-faq details[open]{border-color:var(--grape)}
+.mg-faq summary{cursor:pointer;font-weight:600;font-size:16.5px;padding:17px 0;list-style:none;display:flex;justify-content:space-between;align-items:center;gap:16px}
+.mg-faq summary::-webkit-details-marker{display:none}
+.mg-faq summary::after{content:"+";font-weight:400;font-size:24px;color:var(--grape);transition:transform .2s;line-height:1}
+.mg-faq details[open] summary::after{transform:rotate(45deg)}
+.mg-faq p{color:var(--muted);font-size:15px;padding:0 0 18px;margin:0;max-width:64ch;line-height:1.6}
 
 /* footer */
 .mg-foot{border-top:1px solid var(--line);padding:46px 0 60px;color:var(--muted)}
