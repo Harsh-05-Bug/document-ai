@@ -77,6 +77,8 @@
 .mg-ans .mg-hl{background:linear-gradient(transparent 58%,var(--yellow) 58%);padding:0 2px;font-weight:500;background-size:0% 100%;background-repeat:no-repeat;animation:mgSweep 1s ease forwards;animation-delay:.25s}
 .mg-caret{display:inline-block;width:7px;height:1.05em;background:var(--grape);border-radius:2px;margin-left:2px;vertical-align:text-bottom;animation:mgBlink 1s steps(2,start) infinite}
 @keyframes mgBlink{50%{opacity:0}}
+.mg-followups{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.mg-followups .mg-chip{font-size:13px;padding:8px 13px}
 @keyframes mgSweep{to{background-size:100% 100%}}
 .mg-refusal{display:flex;gap:10px;align-items:flex-start;color:var(--muted);font-size:14.5px;background:color-mix(in srgb,var(--tangerine) 12%,var(--surface));border:1px solid color-mix(in srgb,var(--tangerine) 30%,var(--line));border-radius:12px;padding:12px 14px}
 .mg-refusal svg{color:var(--tangerine);flex:none;margin-top:1px}

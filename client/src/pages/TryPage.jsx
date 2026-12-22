@@ -19,6 +19,7 @@ const API = (import.meta.env && import.meta.env.VITE_GUEST_API_URL) || "http://l
 
 const TRACE = ["Reading your question", "Searching your document", "Writing an answer from the passages found"];
 const CHIPS = ["Summarize this document", "What are the key points?", "What dates or amounts are mentioned?"];
+const FOLLOWUPS = ["Summarize the key points", "Any important dates or amounts?", "Explain that more simply"];
 
 function shorten(name) {
   if (name.length <= 24) return name;
@@ -43,6 +44,7 @@ export default function TryPage() {
   const fileRef = useRef(null);
   const nid = () => "m" + idRef.current++;
   const hasReadyDoc = docs.some((d) => d.status === "ready");
+  const lastMsgId = messages.length ? messages[messages.length - 1].id : null;
 
   useEffect(() => {
     const el = scrollRef.current;
@@ -295,6 +297,13 @@ export default function TryPage() {
                                     <span className="mg-snip">“{s.snippet}…”</span>
                                   </span>
                                 </div>
+                              ))}
+                            </div>
+                          )}
+                          {m.id === lastMsgId && !m.streaming && !busy && (
+                            <div className="mg-followups">
+                              {FOLLOWUPS.map((q) => (
+                                <button key={q} className="mg-chip" onClick={() => ask(q)}>{q}</button>
                               ))}
                             </div>
                           )}
