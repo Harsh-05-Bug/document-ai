@@ -47,6 +47,12 @@ export default function TryPage() {
   const sessionIds = readyDocs.map((d) => d.sessionId).filter(Boolean);
   const hasReadyDoc = readyDocs.length > 0;
   const lastMsgId = messages.length ? messages[messages.length - 1].id : null;
+  // AI-suggested questions, merged across all ready documents (deduped).
+  const suggestedChips = (() => {
+    const all = [];
+    for (const d of readyDocs) for (const s of d.suggestions || []) if (!all.includes(s)) all.push(s);
+    return all.slice(0, 4);
+  })();
 
   useEffect(() => {
     const el = scrollRef.current;
@@ -88,7 +94,7 @@ export default function TryPage() {
         return;
       }
       if (!r.ok) throw new Error(data.error || "Upload failed");
-      setDocs((d) => d.map((x) => (x.id === id ? { ...x, status: "ready", stage: `Ready · ${data.pages} page${data.pages === 1 ? "" : "s"}`, sessionId: data.sessionId, pages: data.pages } : x)));
+      setDocs((d) => d.map((x) => (x.id === id ? { ...x, status: "ready", stage: `Ready · ${data.pages} page${data.pages === 1 ? "" : "s"}`, sessionId: data.sessionId, pages: data.pages, suggestions: data.suggestions || [] } : x)));
     } catch (e) {
       clearInterval(iv);
       const down = /failed to fetch|networkerror|load failed/i.test(e.message);
@@ -280,9 +286,9 @@ export default function TryPage() {
                   {hasReadyDoc ? (
                     <>
                       <h2>{readyDocs.length === 1 ? "Ask your document anything" : `Ask across your ${readyDocs.length} documents`}</h2>
-                      <p>I&apos;ll answer only from {readyDocs.length === 1 ? "this document" : "these documents"} and show you the page behind every claim.</p>
+                      <p>{suggestedChips.length ? "Here are some things you could ask:" : <>I&apos;ll answer only from {readyDocs.length === 1 ? "this document" : "these documents"} and show you the page behind every claim.</>}</p>
                       <div className="mg-chips">
-                        {CHIPS.map((q) => (<button key={q} className="mg-chip" onClick={() => ask(q)}>{q}</button>))}
+                        {(suggestedChips.length ? suggestedChips : CHIPS).map((q) => (<button key={q} className="mg-chip" onClick={() => ask(q)}>{q}</button>))}
                       </div>
                     </>
                   ) : (

@@ -145,6 +145,38 @@ async function generate(question, passages) {
   return (r.choices[0].message.content || "").trim();
 }
 
+// ----------------------------- suggestions --------------------------------
+// After a document is indexed, propose a few specific questions a reader could
+// ask it — so people see what's possible instead of a blank box.
+const SUGGEST_FALLBACK = [
+  "What is this document about?",
+  "What are the key points?",
+  "Are there any important dates or deadlines?",
+];
+async function suggestQuestions(chunks, filename) {
+  if (MOCK || chunks.length === 0) return SUGGEST_FALLBACK;
+  try {
+    const sample = chunks.slice(0, 3).map((c) => c.text).join("\n\n").slice(0, 3000);
+    const r = await client.chat.completions.create({
+      model: LLM_MODEL,
+      messages: [
+        { role: "system", content: "You suggest short, specific questions a reader could ask about a document. Reply with exactly 4 questions, one per line, no numbering and no preamble. Each must end with '?' and be under 12 words." },
+        { role: "user", content: `Document: ${filename}\n\nExcerpt:\n${sample}\n\nSuggest 4 questions.` },
+      ],
+      temperature: 0.4,
+    });
+    const lines = (r.choices[0].message.content || "")
+      .split("\n")
+      .map((l) => l.replace(/^[\s\-\d.)*]+/, "").trim()) // strip bullets/numbers
+      .filter((l) => l.length > 3 && l.includes("?"))
+      .slice(0, 4);
+    return lines.length ? lines : SUGGEST_FALLBACK;
+  } catch (e) {
+    console.error("suggest error:", e.message);
+    return SUGGEST_FALLBACK;
+  }
+}
+
 // --------------------------------- server ---------------------------------
 const app = express();
 app.set("trust proxy", 1); // read the real client IP behind Render/other proxies
@@ -188,7 +220,8 @@ app.post("/guest/upload", rateLimit, upload.single("file"), async (req, res) => 
 
     const sessionId = randomUUID();
     sessions.set(sessionId, { filename: name, chunks, created: Date.now() });
-    res.json({ sessionId, filename: name, pages: pages.length, chunks: chunks.length });
+    const suggestions = await suggestQuestions(chunks, name);
+    res.json({ sessionId, filename: name, pages: pages.length, chunks: chunks.length, suggestions });
   } catch (e) {
     console.error("upload error:", e.message);
     res.status(500).json({ error: "Couldn't process that file: " + e.message });
