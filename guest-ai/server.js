@@ -42,6 +42,7 @@ const LLM_MODEL = process.env.LLM_MODEL || "gemini-3.1-flash-lite";
 const TOP_K = Number(process.env.TOP_K || 5);
 const THRESHOLD = Number(process.env.SIMILARITY_THRESHOLD || 0.35);
 const MMR_LAMBDA = Number(process.env.MMR_LAMBDA || 0.7); // relevance vs diversity (1 = pure top-k)
+const MULTI_QUERY = process.env.MULTI_QUERY !== "0"; // rewrite the query a few ways and fuse (set 0 to disable)
 const CHUNK_WORDS = Number(process.env.CHUNK_TOKENS || 600);
 const OVERLAP_WORDS = Number(process.env.CHUNK_OVERLAP || 80);
 // MOCK=1 runs without calling Gemini (used for local testing only).
@@ -132,6 +133,32 @@ async function generate(question, passages, history = []) {
     temperature: 0.2,
   });
   return (r.choices[0].message.content || "").trim();
+}
+
+// ----------------------------- query rewriting ----------------------------
+// Rephrase the question a couple of ways so retrieval still finds the answer
+// when the document uses different wording. Returns [original, ...rewrites].
+async function expandQuery(question) {
+  if (MOCK || !MULTI_QUERY) return [question];
+  try {
+    const r = await client.chat.completions.create({
+      model: LLM_MODEL,
+      messages: [
+        { role: "system", content: "Rewrite the user's question in 2 alternative ways that might match different wording in a document (synonyms, rephrasings). Reply with ONLY the 2 rewrites, one per line, no numbering." },
+        { role: "user", content: question },
+      ],
+      temperature: 0.5,
+    });
+    const alts = (r.choices[0].message.content || "")
+      .split("\n")
+      .map((l) => l.replace(/^[\s\-\d.)*]+/, "").trim())
+      .filter((l) => l.length > 3)
+      .slice(0, 2);
+    return [question, ...alts];
+  } catch (e) {
+    console.error("expand error:", e.message);
+    return [question];
+  }
 }
 
 // ----------------------------- suggestions --------------------------------
@@ -241,33 +268,38 @@ app.post("/guest/ask", rateLimit, async (req, res) => {
       for (const c of s.chunks) pool.push({ text: c.text, page: c.page, embedding: c.embedding, filename: s.filename });
     }
 
-    // For follow-ups ("tell me more about that"), fold in the previous question
-    // so retrieval still has context.
+    // For follow-ups ("tell me more about that"), fold in the previous question.
     const lastUser = [...history].reverse().find((h) => h.role === "user" && h.text);
-    const retrievalQuery = lastUser ? `${lastUser.text} ${question}` : question;
+    const baseQuery = lastUser ? `${lastUser.text} ${question}` : question;
 
-    const [qv] = await embed([retrievalQuery]);
-    // Dense (vector) similarity for every pooled passage.
-    const vec = pool.map((c, i) => ({ i, score: cosine(qv, c.embedding) }));
-    const topVec = Math.max(...vec.map((v) => v.score));
+    // Multi-query: rephrase the question a few ways and retrieve for each, so
+    // the answer is found even when the document uses different wording.
+    const queries = await expandQuery(baseQuery);
+    const qVecs = await embed(queries);
+
+    const docsTokens = pool.map((c) => tokenize(c.text));
+    // One dense ranking per query variation.
+    const vecLists = qVecs.map((qv) => {
+      const scored = pool.map((c, i) => ({ i, s: cosine(qv, c.embedding) }));
+      return { ranked: [...scored].sort((a, b) => b.s - a.s).map((x) => x.i), scores: scored.map((x) => x.s) };
+    });
+    const bestVec = pool.map((_, i) => Math.max(...vecLists.map((v) => v.scores[i])));
+    const topVec = Math.max(...bestVec);
     if (topVec < THRESHOLD) {
       return res.json({ refused: true, reason: `No passage cleared the ${Math.round(THRESHOLD * 100)}% relevance floor, so the model was never asked.` });
     }
 
-    // Hybrid retrieval: fuse the dense ranking with a BM25 keyword ranking via
-    // Reciprocal Rank Fusion, so exact terms (names, numbers) and semantic
-    // matches both count.
-    const docsTokens = pool.map((c) => tokenize(c.text));
-    const bm = bm25Scores(retrievalQuery, docsTokens);
-    const vecRank = [...vec].sort((a, b) => b.score - a.score).map((v) => v.i);
+    // Hybrid: a BM25 keyword ranking over all query variations...
+    const bm = bm25Scores(queries.join(" "), docsTokens);
     const bmRank = pool.map((_, i) => i).sort((a, b) => bm[b] - bm[a]);
-    const rrf = rrfFuse([vecRank, bmRank]);
+    // ...fused with every dense ranking via Reciprocal Rank Fusion.
+    const rrf = rrfFuse([...vecLists.map((v) => v.ranked), bmRank]);
     const fused = pool
-      .map((c, i) => ({ ...c, score: vec[i].score, rrf: rrf.get(i) || 0 }))
+      .map((c, i) => ({ ...c, score: bestVec[i], rrf: rrf.get(i) || 0 }))
       .sort((a, b) => b.rrf - a.rrf)
       .slice(0, Math.max(TOP_K * 4, 20));
 
-    // Then MMR for diversity among the fused candidates.
+    // MMR for diversity among the fused candidates.
     const top = mmrSelect(fused, TOP_K, MMR_LAMBDA);
 
     const answer = await generate(question, top, history);

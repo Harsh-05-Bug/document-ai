@@ -97,12 +97,14 @@ PDF" demos stop at. Everything runs in memory for a session — nothing is store
 1. **Structure-aware chunking** — documents are split on paragraph boundaries so
    each chunk is one focused section, rather than a fixed word window that
    straddles topics.
-2. **Hybrid search** — every question is scored two ways: dense vector
-   similarity (semantic meaning, via Gemini embeddings) *and* BM25 sparse
-   scoring (exact terms — names, numbers, clause references that vectors miss).
-3. **Reciprocal Rank Fusion** merges the two rankings, so a passage that ranks
-   well under either method surfaces.
-4. **Maximal Marginal Relevance** then selects the final passages for diversity,
+2. **Query rewriting (multi-query)** — each question is rephrased a couple of
+   ways, so the answer is found even when the document uses different wording.
+3. **Hybrid search** — every question (and its rewrites) is scored two ways:
+   dense vector similarity (semantic meaning, via Gemini embeddings) *and* BM25
+   sparse scoring (exact terms — names, numbers, clause references).
+4. **Reciprocal Rank Fusion** merges every ranking, so a passage that ranks well
+   under any query or method surfaces.
+5. **Maximal Marginal Relevance** then selects the final passages for diversity,
    so the model sees complementary context instead of near-duplicate chunks.
 
 **Generation & trust:**
