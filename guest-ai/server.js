@@ -44,6 +44,8 @@ const CHUNK_WORDS = Number(process.env.CHUNK_TOKENS || 600);
 const OVERLAP_WORDS = Number(process.env.CHUNK_OVERLAP || 80);
 // MOCK=1 runs without calling Gemini (used for local testing only).
 const MOCK = process.env.MOCK === "1" || API_KEY.toLowerCase() === "mock";
+const RATE_MAX = Number(process.env.RATE_MAX || 40);          // requests per window, per IP
+const RATE_WINDOW_MS = Number(process.env.RATE_WINDOW_MS || 60000);
 
 const client = MOCK ? null : new OpenAI({ apiKey: API_KEY, baseURL: BASE_URL });
 
@@ -145,13 +147,34 @@ async function generate(question, passages) {
 
 // --------------------------------- server ---------------------------------
 const app = express();
+app.set("trust proxy", 1); // read the real client IP behind Render/other proxies
 app.use(cors());
 app.use(express.json({ limit: "2mb" }));
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 20 * 1024 * 1024 } });
 
+// --- simple in-memory rate limit per IP (protects your Gemini quota) ---
+const rlHits = new Map();
+setInterval(() => {
+  const now = Date.now();
+  for (const [ip, h] of rlHits) if (now - h.start > RATE_WINDOW_MS) rlHits.delete(ip);
+}, RATE_WINDOW_MS).unref();
+function rateLimit(req, res, next) {
+  const ip = req.ip || "unknown";
+  const now = Date.now();
+  let h = rlHits.get(ip);
+  if (!h || now - h.start > RATE_WINDOW_MS) { h = { count: 0, start: now }; rlHits.set(ip, h); }
+  h.count++;
+  if (h.count > RATE_MAX) {
+    const retry = Math.max(1, Math.ceil((h.start + RATE_WINDOW_MS - now) / 1000));
+    res.set("Retry-After", String(retry));
+    return res.status(429).json({ error: `You're going a bit fast. Please wait ${retry}s and try again.` });
+  }
+  next();
+}
+
 app.get("/health", (_req, res) => res.json({ status: "ok", mock: MOCK, model: LLM_MODEL }));
 
-app.post("/guest/upload", upload.single("file"), async (req, res) => {
+app.post("/guest/upload", rateLimit, upload.single("file"), async (req, res) => {
   try {
     if (!req.file) return res.status(400).json({ error: "No file uploaded." });
     const name = req.file.originalname;
@@ -172,7 +195,7 @@ app.post("/guest/upload", upload.single("file"), async (req, res) => {
   }
 });
 
-app.post("/guest/ask", async (req, res) => {
+app.post("/guest/ask", rateLimit, async (req, res) => {
   try {
     const { sessionId, question } = req.body || {};
     const s = sessions.get(sessionId);

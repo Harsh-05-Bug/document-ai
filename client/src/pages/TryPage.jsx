@@ -82,6 +82,11 @@ export default function TryPage() {
       const r = await fetch(API + "/guest/upload", { method: "POST", body: fd });
       const data = await r.json();
       clearInterval(iv);
+      if (r.status === 429) {
+        setUploadError(data.error || "You're going a bit fast. Please wait a moment.");
+        setDocs((d) => d.filter((x) => x.id !== id));
+        return;
+      }
       if (!r.ok) throw new Error(data.error || "Upload failed");
       setDocs((d) => d.map((x) => (x.id === id ? { ...x, status: "ready", stage: `Ready · ${data.pages} page${data.pages === 1 ? "" : "s"}`, sessionId: data.sessionId, pages: data.pages } : x)));
       setActiveSession(data.sessionId);
@@ -391,7 +396,7 @@ export default function TryPage() {
                       {m.phase === "error" && (
                         <div className="mg-berror">
                           <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M12 8v5" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" /><circle cx="12" cy="16.5" r="1.3" fill="currentColor" /><path d="M12 3l9 16H3L12 3z" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" /></svg>
-                          <div>{m.down ? <>Can&apos;t reach the helper service. Start it in a terminal: <code>cd guest-ai</code> then <code>npm start</code>, and try again.</> : "Something went wrong: " + m.error}</div>
+                          <div>{m.down ? <>Can&apos;t reach the helper service. Start it in a terminal: <code>cd guest-ai</code> then <code>npm start</code>, and try again.</> : m.error}</div>
                         </div>
                       )}
                     </div>
