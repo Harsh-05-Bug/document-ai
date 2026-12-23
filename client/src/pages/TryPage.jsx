@@ -94,7 +94,7 @@ export default function TryPage() {
         return;
       }
       if (!r.ok) throw new Error(data.error || "Upload failed");
-      setDocs((d) => d.map((x) => (x.id === id ? { ...x, status: "ready", stage: `Ready · ${data.pages} page${data.pages === 1 ? "" : "s"}`, sessionId: data.sessionId, pages: data.pages, suggestions: data.suggestions || [] } : x)));
+      setDocs((d) => d.map((x) => (x.id === id ? { ...x, status: "ready", stage: `Ready · ${data.pages} page${data.pages === 1 ? "" : "s"}`, sessionId: data.sessionId, pages: data.pages, suggestions: data.suggestions || [], summary: data.summary || "" } : x)));
     } catch (e) {
       clearInterval(iv);
       const down = /failed to fetch|networkerror|load failed/i.test(e.message);
@@ -286,6 +286,19 @@ export default function TryPage() {
                   {hasReadyDoc ? (
                     <>
                       <h2>{readyDocs.length === 1 ? "Ask your document anything" : `Ask across your ${readyDocs.length} documents`}</h2>
+                      {readyDocs.some((d) => d.summary) && (
+                        <div className="mg-summaries">
+                          {readyDocs.filter((d) => d.summary).map((d) => (
+                            <div className="mg-sumcard" key={d.id}>
+                              <div className="mg-sumname">
+                                <svg width="13" height="13" viewBox="0 0 24 24" fill="none"><path d="M6 3h8l4 4v14a1 1 0 01-1 1H6a1 1 0 01-1-1V4a1 1 0 011-1z" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" /><path d="M14 3v4h4" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" /></svg>
+                                {shorten(d.name)}
+                              </div>
+                              <div className="mg-sumtext">{d.summary}</div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
                       <p>{suggestedChips.length ? "Here are some things you could ask:" : <>I&apos;ll answer only from {readyDocs.length === 1 ? "this document" : "these documents"} and show you the page behind every claim.</>}</p>
                       <div className="mg-chips">
                         {(suggestedChips.length ? suggestedChips : CHIPS).map((q) => (<button key={q} className="mg-chip" onClick={() => ask(q)}>{q}</button>))}

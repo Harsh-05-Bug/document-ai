@@ -149,27 +149,33 @@ const SUGGEST_FALLBACK = [
   "What are the key points?",
   "Are there any important dates or deadlines?",
 ];
-async function suggestQuestions(chunks, filename) {
-  if (MOCK || chunks.length === 0) return SUGGEST_FALLBACK;
+const ANALYZE_FALLBACK = {
+  summary: "A document you can chat with — ask it anything and every answer cites the page it came from.",
+  questions: SUGGEST_FALLBACK,
+};
+// One call that returns both a short summary and suggested questions.
+async function analyzeDoc(chunks, filename) {
+  if (MOCK || chunks.length === 0) return ANALYZE_FALLBACK;
   try {
-    const sample = chunks.slice(0, 3).map((c) => c.text).join("\n\n").slice(0, 3000);
+    const sample = chunks.slice(0, 4).map((c) => c.text).join("\n\n").slice(0, 4000);
     const r = await client.chat.completions.create({
       model: LLM_MODEL,
       messages: [
-        { role: "system", content: "You suggest short, specific questions a reader could ask about a document. Reply with exactly 4 questions, one per line, no numbering and no preamble. Each must end with '?' and be under 12 words." },
-        { role: "user", content: `Document: ${filename}\n\nExcerpt:\n${sample}\n\nSuggest 4 questions.` },
+        { role: "system", content: 'Analyse a document excerpt. Reply with ONLY a JSON object (no markdown, no code fence): {"summary": a 2-3 sentence plain-language summary, "questions": an array of exactly 4 short specific questions a reader could ask, each under 12 words ending with "?"}.' },
+        { role: "user", content: `Document: ${filename}\n\nExcerpt:\n${sample}` },
       ],
       temperature: 0.4,
     });
-    const lines = (r.choices[0].message.content || "")
-      .split("\n")
-      .map((l) => l.replace(/^[\s\-\d.)*]+/, "").trim()) // strip bullets/numbers
-      .filter((l) => l.length > 3 && l.includes("?"))
-      .slice(0, 4);
-    return lines.length ? lines : SUGGEST_FALLBACK;
+    const raw = (r.choices[0].message.content || "").trim();
+    const parsed = JSON.parse(raw.slice(raw.indexOf("{"), raw.lastIndexOf("}") + 1));
+    const summary = typeof parsed.summary === "string" && parsed.summary.trim() ? parsed.summary.trim() : ANALYZE_FALLBACK.summary;
+    const questions = Array.isArray(parsed.questions)
+      ? parsed.questions.map((q) => String(q).trim()).filter((q) => q.length > 3).slice(0, 4)
+      : [];
+    return { summary, questions: questions.length ? questions : SUGGEST_FALLBACK };
   } catch (e) {
-    console.error("suggest error:", e.message);
-    return SUGGEST_FALLBACK;
+    console.error("analyze error:", e.message);
+    return ANALYZE_FALLBACK;
   }
 }
 
@@ -216,8 +222,8 @@ app.post("/guest/upload", rateLimit, upload.single("file"), async (req, res) => 
 
     const sessionId = randomUUID();
     sessions.set(sessionId, { filename: name, chunks, created: Date.now() });
-    const suggestions = await suggestQuestions(chunks, name);
-    res.json({ sessionId, filename: name, pages: pages.length, chunks: chunks.length, suggestions });
+    const { summary, questions } = await analyzeDoc(chunks, name);
+    res.json({ sessionId, filename: name, pages: pages.length, chunks: chunks.length, suggestions: questions, summary });
   } catch (e) {
     console.error("upload error:", e.message);
     res.status(500).json({ error: "Couldn't process that file: " + e.message });

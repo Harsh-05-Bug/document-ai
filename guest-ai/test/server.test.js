@@ -66,9 +66,10 @@ test("upload extracts and chunks a text file", async () => {
   assert.ok(body.chunks >= 1, "produces at least one chunk");
 });
 
-test("upload returns suggested questions", async () => {
+test("upload returns a summary and suggested questions", async () => {
   const { body } = await uploadText(A.base, "s.txt", "The lease term is 12 months. Rent is 2400 per month.");
   assert.ok(Array.isArray(body.suggestions) && body.suggestions.length >= 1, "returns suggestions");
+  assert.ok(typeof body.summary === "string" && body.summary.length > 0, "returns a summary");
 });
 
 test("ask returns an answer that cites the source file", async () => {
