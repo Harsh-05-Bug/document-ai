@@ -24,6 +24,17 @@ export function cosine(a, b) {
  *
  * Each candidate must have { score: querySimilarity, embedding: number[] }.
  */
+/**
+ * Map the best source's match score (0–100) to an answer confidence level.
+ * Honest signal: it reflects how strongly the document actually covered the
+ * question, not how sure the model "feels".
+ */
+export function confidenceLevel(scorePercent) {
+  if (scorePercent >= 70) return "high";
+  if (scorePercent >= 55) return "medium";
+  return "low";
+}
+
 export function mmrSelect(candidates, k, lambda = 0.7) {
   const selected = [];
   const pool = candidates.slice();

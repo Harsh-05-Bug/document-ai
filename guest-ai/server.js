@@ -24,7 +24,7 @@ import OpenAI from "openai";
 import dotenv from "dotenv";
 import { createRequire } from "module";
 import { randomUUID } from "crypto";
-import { cosine, mmrSelect } from "./lib.js";
+import { cosine, mmrSelect, confidenceLevel } from "./lib.js";
 
 dotenv.config();
 // pdf-parse's package entry runs test code on import; load its lib file directly.
@@ -268,7 +268,9 @@ app.post("/guest/ask", rateLimit, async (req, res) => {
       score: Math.round(c.score * 100),
       snippet: c.text.slice(0, 160).trim(),
     }));
-    res.json({ answer, sources });
+    const topScore = Math.max(...sources.map((s) => s.score));
+    const confidence = { level: confidenceLevel(topScore), score: topScore };
+    res.json({ answer, sources, confidence });
   } catch (e) {
     console.error("ask error:", e.message);
     res.status(500).json({ error: "Couldn't answer that: " + e.message });

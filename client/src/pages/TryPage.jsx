@@ -149,7 +149,7 @@ export default function TryPage() {
       } else {
         const full = data.answer || "";
         const words = full.split(/(\s+)/); // keep the whitespace tokens
-        setMessages((m) => m.map((x) => (x.id === botId ? { ...x, phase: "answer", answer: full, sources: data.sources || [], revealed: 0, streaming: true } : x)));
+        setMessages((m) => m.map((x) => (x.id === botId ? { ...x, phase: "answer", answer: full, sources: data.sources || [], confidence: data.confidence || null, revealed: 0, streaming: true } : x)));
         // reveal the answer word by word for a live, "typing" feel
         let i = 0;
         const rv = setInterval(() => {
@@ -342,6 +342,13 @@ export default function TryPage() {
                             {m.streaming ? m.answer.split(/(\s+)/).slice(0, m.revealed).join("") : m.answer}
                             {m.streaming && <span className="mg-caret" />}
                           </div>
+                          {!m.streaming && m.confidence && (
+                            <div className={"mg-conf mg-conf-" + m.confidence.level}>
+                              <span className="mg-cdot" />
+                              {m.confidence.level === "high" ? "High confidence" : m.confidence.level === "medium" ? "Medium confidence" : "Low confidence — double-check this"}
+                              <span className="mg-cscore">{m.confidence.score}% match</span>
+                            </div>
+                          )}
                           {!m.streaming && (
                             <div className="mg-actions">
                               <button className="mg-actbtn" onClick={() => copyAnswer(m.id, m.answer)}>

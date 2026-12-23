@@ -79,6 +79,7 @@ test("ask returns an answer that cites the source file", async () => {
   assert.ok(Array.isArray(body.sources) && body.sources.length >= 1, "has sources");
   assert.equal(body.sources[0].filename, "deposit.txt");
   assert.ok(body.sources[0].page >= 1, "source has a page number");
+  assert.ok(body.confidence && ["high", "medium", "low"].includes(body.confidence.level), "has a confidence level");
 });
 
 test("ask across multiple documents cites both files", async () => {

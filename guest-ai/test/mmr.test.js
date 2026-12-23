@@ -4,7 +4,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cosine, mmrSelect } from "../lib.js";
+import { cosine, mmrSelect, confidenceLevel } from "../lib.js";
 
 test("cosine: identical vectors ≈ 1, orthogonal ≈ 0", () => {
   assert.ok(Math.abs(cosine([1, 0, 0], [1, 0, 0]) - 1) < 1e-9);
@@ -30,4 +30,12 @@ test("MMR with lambda=1 is plain top-k by relevance", () => {
 test("MMR returns everything when k exceeds the candidate count", () => {
   const items = [{ score: 0.5, embedding: [1, 0] }, { score: 0.4, embedding: [0, 1] }];
   assert.equal(mmrSelect(items, 5, 0.7).length, 2);
+});
+
+test("confidence level maps match score to high/medium/low", () => {
+  assert.equal(confidenceLevel(85), "high");
+  assert.equal(confidenceLevel(70), "high");
+  assert.equal(confidenceLevel(69), "medium");
+  assert.equal(confidenceLevel(55), "medium");
+  assert.equal(confidenceLevel(40), "low");
 });
