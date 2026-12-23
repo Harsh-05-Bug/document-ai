@@ -24,6 +24,7 @@ import OpenAI from "openai";
 import dotenv from "dotenv";
 import { createRequire } from "module";
 import { randomUUID } from "crypto";
+import { cosine, mmrSelect } from "./lib.js";
 
 dotenv.config();
 // pdf-parse's package entry runs test code on import; load its lib file directly.
@@ -40,6 +41,7 @@ const EMBEDDING_DIM = Number(process.env.EMBEDDING_DIM || 1536);
 const LLM_MODEL = process.env.LLM_MODEL || "gemini-3.1-flash-lite";
 const TOP_K = Number(process.env.TOP_K || 5);
 const THRESHOLD = Number(process.env.SIMILARITY_THRESHOLD || 0.35);
+const MMR_LAMBDA = Number(process.env.MMR_LAMBDA || 0.7); // relevance vs diversity (1 = pure top-k)
 const CHUNK_WORDS = Number(process.env.CHUNK_TOKENS || 600);
 const OVERLAP_WORDS = Number(process.env.CHUNK_OVERLAP || 80);
 // MOCK=1 runs without calling Gemini (used for local testing only).
@@ -121,12 +123,6 @@ async function embed(texts) {
   }
   return out;
 }
-function cosine(a, b) {
-  let dot = 0, na = 0, nb = 0;
-  for (let i = 0; i < a.length; i++) { dot += a[i] * b[i]; na += a[i] * a[i]; nb += b[i] * b[i]; }
-  return dot / (Math.sqrt(na) * Math.sqrt(nb) || 1);
-}
-
 // ------------------------------- generation -------------------------------
 const REFUSAL_PHRASE = "I couldn't find that in this document";
 async function generate(question, passages) {
@@ -246,14 +242,19 @@ app.post("/guest/ask", rateLimit, async (req, res) => {
     }
 
     const [qv] = await embed([question]);
-    const ranked = pool
+    const relevant = pool
       .map((c) => ({ ...c, score: cosine(qv, c.embedding) }))
+      .filter((c) => c.score >= THRESHOLD)
       .sort((a, b) => b.score - a.score);
 
-    const top = ranked.slice(0, TOP_K).filter((c) => c.score >= THRESHOLD);
-    if (top.length === 0) {
+    if (relevant.length === 0) {
       return res.json({ refused: true, reason: `No passage cleared the ${Math.round(THRESHOLD * 100)}% relevance floor, so the model was never asked.` });
     }
+
+    // From the most relevant candidates, pick a diverse set with MMR so the
+    // model sees complementary passages instead of near-duplicates.
+    const candidates = relevant.slice(0, Math.max(TOP_K * 4, 20));
+    const top = mmrSelect(candidates, TOP_K, MMR_LAMBDA);
 
     const answer = await generate(question, top);
     if (answer.toLowerCase().startsWith(REFUSAL_PHRASE.toLowerCase())) {
