@@ -86,6 +86,71 @@ The AI service derives no permissions of its own. It sits behind a shared
 
 ---
 
+## The free lane: an advanced RAG pipeline
+
+The no-login free lane (`guest-ai/`) is a self-contained RAG service built to go
+past the naive "chunk → embed → cosine top-k" pipeline that most "chat with your
+PDF" demos stop at. Everything runs in memory for a session — nothing is stored.
+
+**Retrieval (`guest-ai/lib.js`, unit-tested):**
+
+1. **Structure-aware chunking** — documents are split on paragraph boundaries so
+   each chunk is one focused section, rather than a fixed word window that
+   straddles topics.
+2. **Hybrid search** — every question is scored two ways: dense vector
+   similarity (semantic meaning, via Gemini embeddings) *and* BM25 sparse
+   scoring (exact terms — names, numbers, clause references that vectors miss).
+3. **Reciprocal Rank Fusion** merges the two rankings, so a passage that ranks
+   well under either method surfaces.
+4. **Maximal Marginal Relevance** then selects the final passages for diversity,
+   so the model sees complementary context instead of near-duplicate chunks.
+
+**Generation & trust:**
+
+- A **measurable refusal floor** — if no passage clears a similarity threshold,
+  the model is never called and the UI says so, instead of hallucinating.
+- Answers are built strictly from retrieved passages and **cite the page** each
+  claim came from.
+- A **confidence level** (high / medium / low) is derived from the best source's
+  match strength and shown with every answer.
+- **Conversational memory** — recent turns are passed back so follow-ups
+  ("tell me more about that") resolve, while every fact still comes from the
+  document.
+
+**On upload**, one model call returns both a short **summary** and four
+document-specific **suggested questions**, so a new visitor sees what they can
+ask instead of a blank box.
+
+**Guardrails:** per-IP rate limiting, a strict grounding prompt, the refusal
+floor, and session-only memory (nothing persisted).
+
+## Evaluation
+
+RAG quality is only as good as what you can measure, so the free lane ships with
+a small eval harness (`guest-ai/eval/`). It uploads a labeled document and, for
+each question in `dataset.json`, reports:
+
+- **Retrieval hit-rate** — did the expected passage get retrieved?
+- **Answer match-rate** — did the answer contain the expected fact?
+- **Average confidence** across the set.
+
+```bash
+cd guest-ai
+npm start                 # terminal 1 (LIVE, with your key)
+npm run eval              # terminal 2
+# point at a deployed helper:  GUEST_API=https://... npm run eval
+```
+
+The retrieval metric is informative even without a key: BM25 keyword matching is
+deterministic, so `npm run eval` against a mock helper still exercises half of
+the hybrid pipeline.
+
+The retrieval and pure-logic code (chunking, BM25, RRF, MMR, confidence) is
+covered by unit tests; the service endpoints by API tests. Run all with
+`cd guest-ai && npm test`.
+
+---
+
 ## Permissions
 
 Two boundaries, always in this order.

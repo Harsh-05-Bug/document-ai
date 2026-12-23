@@ -91,6 +91,20 @@ test("ask across multiple documents cites both files", async () => {
   assert.ok(files.has("one.txt") && files.has("two.txt"), "sources come from both documents");
 });
 
+test("ask accepts conversation history for follow-ups", async () => {
+  const up = await uploadText(A.base, "h.txt", "The project deadline is 5 January. The budget is 500 dollars.");
+  const { status, body } = await ask(A.base, {
+    sessionIds: [up.body.sessionId],
+    question: "tell me more about that",
+    history: [
+      { role: "user", text: "when is the deadline?" },
+      { role: "assistant", text: "The deadline is 5 January." },
+    ],
+  });
+  assert.equal(status, 200);
+  assert.ok(body.answer, "still answers a context-dependent follow-up");
+});
+
 test("ask with no valid session returns 404", async () => {
   const { status } = await ask(A.base, { sessionIds: ["does-not-exist"], question: "hi" });
   assert.equal(status, 404);

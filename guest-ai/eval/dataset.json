@@ -1,0 +1,15 @@
+{
+  "document": {
+    "name": "Sample Lease Agreement.txt",
+    "text": "MAPLE STREET RESIDENTIAL LEASE AGREEMENT\n\n1. Parties and Term. This lease is between the Landlord and the Tenant for a term of 12 months beginning on the move-in date.\n\n2. Rent. The monthly rent is $2,400, payable on the 1st of each month. A late fee of $75 applies to any payment received after the 5th.\n\n3. Security Deposit. The Tenant shall pay a security deposit of $2,400, equal to one month's rent, due on signing. The deposit is returned within 30 days of move-out, less deductions for damage.\n\n4. Pets. No pets are permitted without the Landlord's prior written consent. An approved pet requires an additional pet deposit of $500 per animal.\n\n5. Subletting. Subletting or assigning the unit is prohibited without the Landlord's written approval.\n\n6. Repairs and Maintenance. The Landlord is responsible for structural repairs and major appliances. The Tenant handles minor upkeep costing under $100.\n\n7. Notice to Vacate. Either party may terminate this lease with 60 days' written notice before the end of the term.\n\n8. Utilities. The Tenant pays for electricity, gas, and internet. The Landlord covers water and trash collection."
+  },
+  "questions": [
+    { "question": "How much is the security deposit?", "expectKeyword": "deposit", "expectAnswer": "2,400" },
+    { "question": "What is the monthly rent?", "expectKeyword": "rent", "expectAnswer": "2,400" },
+    { "question": "Can I have a pet?", "expectKeyword": "pet", "expectAnswer": "consent" },
+    { "question": "How much notice do I need to give to move out?", "expectKeyword": "notice", "expectAnswer": "60" },
+    { "question": "Who is responsible for repairs?", "expectKeyword": "repair", "expectAnswer": "landlord" },
+    { "question": "Is subletting allowed?", "expectKeyword": "sublet", "expectAnswer": "written" },
+    { "question": "Who pays for water?", "expectKeyword": "water", "expectAnswer": "landlord" }
+  ]
+}

@@ -124,6 +124,12 @@ export default function TryPage() {
       return;
     }
 
+    // recent turns, so follow-ups like "tell me more about that" keep context
+    const history = messages
+      .filter((m) => m.role === "user" || (m.role === "bot" && m.phase === "answer"))
+      .map((m) => (m.role === "user" ? { role: "user", text: m.text } : { role: "assistant", text: m.answer }))
+      .slice(-6);
+
     setBusy(true);
     const botId = nid();
     setMessages((m) => [...m, { id: nid(), role: "user", text: q }, { id: botId, role: "bot", phase: "thinking", traceStep: 0 }]);
@@ -138,7 +144,7 @@ export default function TryPage() {
       const r = await fetch(API + "/guest/ask", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ sessionIds, question: q }),
+        body: JSON.stringify({ sessionIds, question: q, history }),
       });
       const data = await r.json();
       clearInterval(iv);

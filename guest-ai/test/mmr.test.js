@@ -4,7 +4,15 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cosine, mmrSelect, confidenceLevel } from "../lib.js";
+import { cosine, mmrSelect, confidenceLevel, tokenize, bm25Scores, rrfFuse, chunkText } from "../lib.js";
+
+test("chunkText keeps paragraphs as separate focused chunks", () => {
+  const text = "First clause about the security deposit.\n\nSecond clause about pets and consent.\n\nThird clause about repairs.";
+  const chunks = chunkText(text, { chunkWords: 300 });
+  assert.equal(chunks.length, 3);
+  assert.ok(chunks[0].toLowerCase().includes("deposit"));
+  assert.ok(chunks[1].toLowerCase().includes("pets"));
+});
 
 test("cosine: identical vectors ≈ 1, orthogonal ≈ 0", () => {
   assert.ok(Math.abs(cosine([1, 0, 0], [1, 0, 0]) - 1) < 1e-9);
@@ -30,6 +38,22 @@ test("MMR with lambda=1 is plain top-k by relevance", () => {
 test("MMR returns everything when k exceeds the candidate count", () => {
   const items = [{ score: 0.5, embedding: [1, 0] }, { score: 0.4, embedding: [0, 1] }];
   assert.equal(mmrSelect(items, 5, 0.7).length, 2);
+});
+
+test("BM25 scores the document with the query terms highest", () => {
+  const docs = [
+    tokenize("the security deposit is 2400 dollars due on signing"),
+    tokenize("quiet hours are between ten pm and seven am"),
+    tokenize("pets require written consent from the landlord"),
+  ];
+  const scores = bm25Scores("security deposit amount", docs);
+  assert.equal(scores.indexOf(Math.max(...scores)), 0); // the deposit doc wins
+});
+
+test("RRF rewards items ranked high across both lists", () => {
+  const fused = rrfFuse([[2, 0, 1], [0, 2, 1]]); // item 1 is last in both
+  assert.ok(fused.get(0) > fused.get(1));
+  assert.ok(fused.get(2) > fused.get(1));
 });
 
 test("confidence level maps match score to high/medium/low", () => {

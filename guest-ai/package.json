@@ -6,7 +6,8 @@
   "description": "Lightweight no-login RAG helper for the free lane. Reads an uploaded file in memory, embeds it, answers questions with citations. Nothing is stored on disk.",
   "scripts": {
     "start": "node server.js",
-    "test": "node --test"
+    "test": "node --test",
+    "eval": "node eval/eval.js"
   },
   "dependencies": {
     "cors": "^2.8.5",

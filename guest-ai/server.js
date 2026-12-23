@@ -24,7 +24,7 @@ import OpenAI from "openai";
 import dotenv from "dotenv";
 import { createRequire } from "module";
 import { randomUUID } from "crypto";
-import { cosine, mmrSelect, confidenceLevel } from "./lib.js";
+import { cosine, mmrSelect, confidenceLevel, tokenize, bm25Scores, rrfFuse, chunkText } from "./lib.js";
 
 dotenv.config();
 // pdf-parse's package entry runs test code on import; load its lib file directly.
@@ -92,17 +92,8 @@ async function extractPages(buf, name) {
 
 // -------------------------------- chunking --------------------------------
 function chunkPage(text, page) {
-  const words = text.split(/\s+/).filter(Boolean);
-  const chunks = [];
-  if (words.length === 0) return chunks;
-  const step = Math.max(1, CHUNK_WORDS - OVERLAP_WORDS);
-  for (let i = 0; i < words.length; i += step) {
-    const slice = words.slice(i, i + CHUNK_WORDS);
-    if (slice.length < 8 && chunks.length) break; // skip tiny trailing scraps
-    chunks.push({ text: slice.join(" "), page });
-    if (i + CHUNK_WORDS >= words.length) break;
-  }
-  return chunks;
+  // structure-aware: one chunk per paragraph (see lib.chunkText)
+  return chunkText(text, { chunkWords: CHUNK_WORDS, overlapWords: OVERLAP_WORDS }).map((t) => ({ text: t, page }));
 }
 
 // ------------------------------- embeddings -------------------------------
@@ -125,17 +116,19 @@ async function embed(texts) {
 }
 // ------------------------------- generation -------------------------------
 const REFUSAL_PHRASE = "I couldn't find that in this document";
-async function generate(question, passages) {
+async function generate(question, passages, history = []) {
   if (MOCK) return `Based on the document: ${passages[0].text.slice(0, 120)}… [1] (mock answer — your real key will give a proper response).`;
   const context = passages.map((p, i) => `[${i + 1}] (${p.filename || "document"}, page ${p.page})\n${p.text}`).join("\n\n");
   const system =
     `You answer questions strictly from the passages provided from the user's document. ` +
     `Use only what the passages say; never add outside facts. Cite sources inline like [1], [2]. ` +
+    `Earlier turns are given for context so "it"/"that" resolve, but every fact must still come from the passages. ` +
     `If the passages do not contain the answer, reply with exactly: "${REFUSAL_PHRASE}."`;
+  const priorMsgs = history.slice(-6).map((h) => ({ role: h.role === "assistant" ? "assistant" : "user", content: String(h.text || "") }));
   const user = `Passages:\n${context}\n\nQuestion: ${question}`;
   const r = await client.chat.completions.create({
     model: LLM_MODEL,
-    messages: [{ role: "system", content: system }, { role: "user", content: user }],
+    messages: [{ role: "system", content: system }, ...priorMsgs, { role: "user", content: user }],
     temperature: 0.2,
   });
   return (r.choices[0].message.content || "").trim();
@@ -232,9 +225,10 @@ app.post("/guest/upload", rateLimit, upload.single("file"), async (req, res) => 
 
 app.post("/guest/ask", rateLimit, async (req, res) => {
   try {
-    let { sessionId, sessionIds, question } = req.body || {};
+    let { sessionId, sessionIds, question, history } = req.body || {};
     // Accept one id (sessionId) or many (sessionIds) — we search across all of them.
     if (!Array.isArray(sessionIds)) sessionIds = sessionId ? [sessionId] : [];
+    if (!Array.isArray(history)) history = [];
     const active = sessionIds.map((id) => sessions.get(id)).filter(Boolean);
     if (active.length === 0) return res.status(404).json({ error: "This session expired. Please upload the document again." });
     if (!question || !question.trim()) return res.status(400).json({ error: "Empty question." });
@@ -247,22 +241,36 @@ app.post("/guest/ask", rateLimit, async (req, res) => {
       for (const c of s.chunks) pool.push({ text: c.text, page: c.page, embedding: c.embedding, filename: s.filename });
     }
 
-    const [qv] = await embed([question]);
-    const relevant = pool
-      .map((c) => ({ ...c, score: cosine(qv, c.embedding) }))
-      .filter((c) => c.score >= THRESHOLD)
-      .sort((a, b) => b.score - a.score);
+    // For follow-ups ("tell me more about that"), fold in the previous question
+    // so retrieval still has context.
+    const lastUser = [...history].reverse().find((h) => h.role === "user" && h.text);
+    const retrievalQuery = lastUser ? `${lastUser.text} ${question}` : question;
 
-    if (relevant.length === 0) {
+    const [qv] = await embed([retrievalQuery]);
+    // Dense (vector) similarity for every pooled passage.
+    const vec = pool.map((c, i) => ({ i, score: cosine(qv, c.embedding) }));
+    const topVec = Math.max(...vec.map((v) => v.score));
+    if (topVec < THRESHOLD) {
       return res.json({ refused: true, reason: `No passage cleared the ${Math.round(THRESHOLD * 100)}% relevance floor, so the model was never asked.` });
     }
 
-    // From the most relevant candidates, pick a diverse set with MMR so the
-    // model sees complementary passages instead of near-duplicates.
-    const candidates = relevant.slice(0, Math.max(TOP_K * 4, 20));
-    const top = mmrSelect(candidates, TOP_K, MMR_LAMBDA);
+    // Hybrid retrieval: fuse the dense ranking with a BM25 keyword ranking via
+    // Reciprocal Rank Fusion, so exact terms (names, numbers) and semantic
+    // matches both count.
+    const docsTokens = pool.map((c) => tokenize(c.text));
+    const bm = bm25Scores(retrievalQuery, docsTokens);
+    const vecRank = [...vec].sort((a, b) => b.score - a.score).map((v) => v.i);
+    const bmRank = pool.map((_, i) => i).sort((a, b) => bm[b] - bm[a]);
+    const rrf = rrfFuse([vecRank, bmRank]);
+    const fused = pool
+      .map((c, i) => ({ ...c, score: vec[i].score, rrf: rrf.get(i) || 0 }))
+      .sort((a, b) => b.rrf - a.rrf)
+      .slice(0, Math.max(TOP_K * 4, 20));
 
-    const answer = await generate(question, top);
+    // Then MMR for diversity among the fused candidates.
+    const top = mmrSelect(fused, TOP_K, MMR_LAMBDA);
+
+    const answer = await generate(question, top, history);
     if (answer.toLowerCase().startsWith(REFUSAL_PHRASE.toLowerCase())) {
       return res.json({ refused: true, reason: "The model couldn't find this in the retrieved passages." });
     }
