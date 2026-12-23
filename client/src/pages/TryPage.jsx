@@ -177,6 +177,20 @@ export default function TryPage() {
     setCopiedId(null);
   }
 
+  // Remove a document from the list. If it was the active one, fall back to
+  // another ready document, or clear the selection.
+  function removeDoc(e, id) {
+    e.stopPropagation(); // don't also trigger the card's "activate" click
+    const removed = docs.find((x) => x.id === id);
+    const next = docs.filter((x) => x.id !== id);
+    setDocs(next);
+    if (removed && removed.sessionId && removed.sessionId === activeSession) {
+      const nextReady = next.find((x) => x.status === "ready");
+      setActiveSession(nextReady ? nextReady.sessionId : null);
+      setActiveName(nextReady ? nextReady.name : "");
+    }
+  }
+
   // Called when the guest clicks a "Save it" / "Create an account" link.
   // Stashes the active document's file so the register page can save it.
   function stashForSave() {
@@ -225,10 +239,13 @@ export default function TryPage() {
                 <span className="mg-fi" aria-hidden="true">
                   <svg width="34" height="40" viewBox="0 0 34 40" fill="none"><rect x="1" y="1" width="32" height="38" rx="4" fill="var(--surface)" stroke="var(--line)" strokeWidth="2" /><rect x="7" y="9" width="20" height="3" rx="1.5" fill="var(--yellow)" /><rect x="7" y="16" width="20" height="2.5" rx="1.25" fill="var(--line)" /><rect x="7" y="22" width="14" height="2.5" rx="1.25" fill="var(--line)" /></svg>
                 </span>
-                <div style={{ minWidth: 0 }}>
+                <div style={{ minWidth: 0, flex: 1 }}>
                   <div className="mg-fn">{d.short}</div>
                   <div className="mg-st"><span className="mg-dp" /> {d.stage}</div>
                 </div>
+                <button className="mg-docx" onClick={(e) => removeDoc(e, d.id)} aria-label="Remove document" title="Remove">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>
+                </button>
               </div>
             ))}
           </div>
