@@ -1,0 +1,117 @@
+/**
+ * API tests for the free-lane helper. Dependency-free: uses Node's built-in
+ * test runner (`node --test`), spawning the real server in MOCK mode so no
+ * Gemini key or network is needed.
+ *
+ *   cd guest-ai && npm test
+ */
+import { test, before, after } from "node:test";
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import path from "node:path";
+
+const serverPath = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "server.js");
+
+/** Start a server instance (always MOCK) with extra env, wait until healthy. */
+function start(env, port) {
+  return new Promise((resolve, reject) => {
+    const proc = spawn(process.execPath, [serverPath], {
+      env: { ...process.env, MOCK: "1", PORT: String(port), ...env },
+      stdio: "ignore",
+    });
+    proc.on("error", reject);
+    const base = `http://localhost:${port}`;
+    const t0 = Date.now();
+    (async function waitHealthy() {
+      try {
+        const r = await fetch(base + "/health");
+        if (r.ok) return resolve({ proc, base });
+      } catch { /* not up yet */ }
+      if (Date.now() - t0 > 8000) return reject(new Error("server did not start"));
+      setTimeout(waitHealthy, 150);
+    })();
+  });
+}
+
+async function uploadText(base, name, text) {
+  const fd = new FormData();
+  fd.append("file", new Blob([text], { type: "text/plain" }), name);
+  const r = await fetch(base + "/guest/upload", { method: "POST", body: fd });
+  return { status: r.status, body: await r.json() };
+}
+async function ask(base, payload) {
+  const r = await fetch(base + "/guest/ask", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  return { status: r.status, body: await r.json() };
+}
+
+let A;
+before(async () => { A = await start({ SIMILARITY_THRESHOLD: "-1", RATE_MAX: "1000" }, 8801); });
+after(() => { A && A.proc.kill(); });
+
+test("health reports mock mode", async () => {
+  const b = await (await fetch(A.base + "/health")).json();
+  assert.equal(b.status, "ok");
+  assert.equal(b.mock, true);
+});
+
+test("upload extracts and chunks a text file", async () => {
+  const { status, body } = await uploadText(A.base, "notes.txt", "Hello world. ".repeat(80));
+  assert.equal(status, 200);
+  assert.ok(body.sessionId, "returns a sessionId");
+  assert.ok(body.chunks >= 1, "produces at least one chunk");
+});
+
+test("ask returns an answer that cites the source file", async () => {
+  const up = await uploadText(A.base, "deposit.txt", "The security deposit is 2400 dollars, due on signing.");
+  const { status, body } = await ask(A.base, { sessionIds: [up.body.sessionId], question: "how much deposit?" });
+  assert.equal(status, 200);
+  assert.ok(body.answer, "has an answer");
+  assert.ok(Array.isArray(body.sources) && body.sources.length >= 1, "has sources");
+  assert.equal(body.sources[0].filename, "deposit.txt");
+  assert.ok(body.sources[0].page >= 1, "source has a page number");
+});
+
+test("ask across multiple documents cites both files", async () => {
+  const a = await uploadText(A.base, "one.txt", "Alpha is the first topic discussed here in detail.");
+  const b = await uploadText(A.base, "two.txt", "Beta is the second topic discussed here in detail.");
+  const { body } = await ask(A.base, { sessionIds: [a.body.sessionId, b.body.sessionId], question: "alpha and beta" });
+  const files = new Set((body.sources || []).map((s) => s.filename));
+  assert.ok(files.has("one.txt") && files.has("two.txt"), "sources come from both documents");
+});
+
+test("ask with no valid session returns 404", async () => {
+  const { status } = await ask(A.base, { sessionIds: ["does-not-exist"], question: "hi" });
+  assert.equal(status, 404);
+});
+
+test("ask with an empty question is rejected", async () => {
+  const up = await uploadText(A.base, "x.txt", "some content here");
+  const { status } = await ask(A.base, { sessionIds: [up.body.sessionId], question: "   " });
+  assert.equal(status, 400);
+});
+
+test("rate limit returns 429 once the cap is passed", async () => {
+  const B = await start({ RATE_MAX: "2", SIMILARITY_THRESHOLD: "-1" }, 8802);
+  try {
+    const codes = [];
+    for (let i = 0; i < 4; i++) {
+      const r = await ask(B.base, { sessionIds: ["x"], question: "hi" });
+      codes.push(r.status);
+    }
+    assert.ok(codes.includes(429), `expected a 429 in ${codes.join(",")}`);
+  } finally { B.proc.kill(); }
+});
+
+test("refuses when nothing clears the relevance floor", async () => {
+  const C = await start({ SIMILARITY_THRESHOLD: "2" }, 8803); // impossible floor
+  try {
+    const up = await uploadText(C.base, "x.txt", "some unrelated content");
+    const { body } = await ask(C.base, { sessionIds: [up.body.sessionId], question: "anything at all" });
+    assert.equal(body.refused, true);
+  } finally { C.proc.kill(); }
+});
