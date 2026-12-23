@@ -37,6 +37,7 @@ export default function TryPage() {
   const [busy, setBusy] = useState(false);
   const [drag, setDrag] = useState(false);
   const [copiedId, setCopiedId] = useState(null);
+  const [uploadError, setUploadError] = useState("");
 
   const idRef = useRef(1);
   const answered = useRef(0);
@@ -54,6 +55,17 @@ export default function TryPage() {
 
   // ------------------------------- upload -------------------------------
   async function uploadFile(file) {
+    const lower = file.name.toLowerCase();
+    if (!/\.(pdf|txt|csv|md)$/.test(lower)) {
+      setUploadError("That file type isn't supported here. Use a PDF, TXT, CSV or MD file.");
+      return;
+    }
+    if (file.size > 15 * 1024 * 1024) {
+      setUploadError("That file is a bit large for the free lane (max 15 MB). Try a smaller one.");
+      return;
+    }
+    setUploadError("");
+
     const id = nid();
     // keep the real File so "Save it" can push it into the new account later
     setDocs((d) => [{ id, name: file.name, short: shorten(file.name), status: "processing", stage: "Uploading…", file }, ...d]);
@@ -228,6 +240,7 @@ export default function TryPage() {
             <small>Drag a file here, or click to browse</small>
           </div>
           <input ref={fileRef} type="file" style={{ display: "none" }} accept=".pdf,.txt,.csv,.md" onChange={onFile} />
+          {uploadError && <div className="mg-uperr">{uploadError}</div>}
 
           <div className="mg-doclist">
             {docs.map((d) => (

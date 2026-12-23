@@ -88,6 +88,7 @@
 .mg-newchat:hover{border-color:var(--grape);background:var(--grape-soft)}
 .mg-docx{margin-left:auto;flex:none;width:26px;height:26px;border-radius:7px;border:none;background:none;color:var(--muted);display:grid;place-items:center;cursor:pointer;transition:background .15s,color .15s}
 .mg-docx:hover{background:color-mix(in srgb,var(--pink) 15%,transparent);color:var(--pink)}
+.mg-uperr{margin-top:10px;font-size:12.5px;color:var(--tangerine);background:color-mix(in srgb,var(--tangerine) 10%,var(--surface));border:1px solid color-mix(in srgb,var(--tangerine) 28%,var(--line));border-radius:10px;padding:9px 11px;line-height:1.4}
 @keyframes mgSweep{to{background-size:100% 100%}}
 .mg-refusal{display:flex;gap:10px;align-items:flex-start;color:var(--muted);font-size:14.5px;background:color-mix(in srgb,var(--tangerine) 12%,var(--surface));border:1px solid color-mix(in srgb,var(--tangerine) 30%,var(--line));border-radius:12px;padding:12px 14px}
 .mg-refusal svg{color:var(--tangerine);flex:none;margin-top:1px}
