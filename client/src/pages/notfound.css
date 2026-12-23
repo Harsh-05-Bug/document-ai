@@ -1,0 +1,28 @@
+/* Branded 404 — self-contained, scoped under .mg-nf. */
+@import url("https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,900&family=Space+Grotesk:wght@400;500;600;700&display=swap");
+
+.mg-nf{
+  --canvas:#F4F1FF; --surface:#FFFFFF; --ink:#1B1033; --muted:#6A6382; --line:#E4DEF7;
+  --grape:#6A2BF5; --grape-soft:#EDE6FF; --pink:#FF4D97; --aqua:#19D4B4; --yellow:#FFE033;
+  --sans:"Space Grotesk",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;
+  --serif:"Fraunces",Iowan Old Style,Georgia,serif;
+  min-height:100vh;display:grid;place-items:center;text-align:center;padding:40px 24px;
+  background:var(--canvas);color:var(--ink);font-family:var(--sans);position:relative;overflow:hidden;
+}
+@media (prefers-reduced-motion:reduce){.mg-nf *{animation:none!important}}
+.mg-nf *{box-sizing:border-box}
+.mg-nf-blob{position:absolute;border-radius:50%;filter:blur(55px);opacity:.5;pointer-events:none;z-index:0}
+.mg-nf-blob.a{width:380px;height:380px;background:var(--pink);top:-120px;right:-90px}
+.mg-nf-blob.b{width:320px;height:320px;background:var(--aqua);bottom:-130px;left:-90px;opacity:.4}
+.mg-nf-inner{position:relative;z-index:1}
+.mg-nf-brand{display:inline-flex;align-items:center;gap:10px;font-family:var(--serif);font-weight:900;font-size:21px;color:var(--ink);margin-bottom:18px}
+.mg-nf h1{font-family:var(--serif);font-weight:900;font-size:clamp(90px,20vw,190px);line-height:.9;letter-spacing:-.04em;margin:0;color:var(--grape)}
+.mg-nf h2{font-family:var(--serif);font-weight:700;font-size:clamp(24px,4vw,34px);margin:6px 0 0;letter-spacing:-.02em}
+.mg-nf p{color:var(--muted);margin:14px auto 0;max-width:42ch;font-size:16px;line-height:1.6}
+.mg-nf-btns{display:flex;gap:12px;justify-content:center;margin-top:28px;flex-wrap:wrap}
+.mg-nf-pill{display:inline-flex;align-items:center;gap:8px;font-weight:600;font-size:15px;padding:13px 24px;border-radius:999px;border:2px solid transparent;text-decoration:none;transition:transform .15s,box-shadow .15s,background .15s}
+.mg-nf-pill:active{transform:translateY(1px)}
+.mg-nf-pill.grape{background:var(--grape);color:#fff;box-shadow:0 12px 26px -12px var(--grape)}
+.mg-nf-pill.grape:hover{transform:translateY(-1px);box-shadow:0 16px 32px -12px var(--grape)}
+.mg-nf-pill.ghost{border-color:var(--ink);color:var(--ink)}
+.mg-nf-pill.ghost:hover{background:var(--ink);color:var(--canvas)}

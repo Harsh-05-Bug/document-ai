@@ -1,4 +1,4 @@
-import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Route, Routes } from "react-router-dom";
 import { AuthProvider } from "./context/AuthContext.jsx";
 import Layout from "./components/common/Layout.jsx";
 import ProtectedRoute from "./components/common/ProtectedRoute.jsx";
@@ -13,6 +13,7 @@ import DocumentDetailPage from "./pages/DocumentDetailPage.jsx";
 import SearchPage from "./pages/SearchPage.jsx";
 import DashboardPage from "./pages/DashboardPage.jsx";
 import MembersPage from "./pages/MembersPage.jsx";
+import NotFoundPage from "./pages/NotFoundPage.jsx";
 
 export default function App() {
   return (
@@ -37,7 +38,7 @@ export default function App() {
             <Route path="/members" element={<MembersPage />} />
           </Route>
 
-          <Route path="*" element={<Navigate to="/ask" replace />} />
+          <Route path="*" element={<NotFoundPage />} />
         </Routes>
       </BrowserRouter>
     </AuthProvider>
