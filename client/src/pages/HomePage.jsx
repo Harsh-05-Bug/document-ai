@@ -255,7 +255,7 @@ export default function HomePage() {
             </details>
             <details>
               <summary>What kinds of files can I use?</summary>
-              <p>Text-based PDFs, plus plain text and CSV files. A scanned PDF that&apos;s only images of pages has no readable text, so it won&apos;t work.</p>
+              <p>Text-based PDFs, Word (.docx), plus plain text and CSV files. A scanned PDF that&apos;s only images of pages has no readable text, so it won&apos;t work.</p>
             </details>
             <details>
               <summary>Can I share with my team?</summary>

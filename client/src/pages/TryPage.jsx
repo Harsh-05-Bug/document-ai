@@ -56,8 +56,8 @@ export default function TryPage() {
   // ------------------------------- upload -------------------------------
   async function uploadFile(file) {
     const lower = file.name.toLowerCase();
-    if (!/\.(pdf|txt|csv|md)$/.test(lower)) {
-      setUploadError("That file type isn't supported here. Use a PDF, TXT, CSV or MD file.");
+    if (!/\.(pdf|docx|txt|csv|md)$/.test(lower)) {
+      setUploadError("That file type isn't supported here. Use a PDF, Word (.docx), TXT, CSV or MD file.");
       return;
     }
     if (file.size > 15 * 1024 * 1024) {
@@ -239,7 +239,7 @@ export default function TryPage() {
             <b>Add a document</b>
             <small>Drag a file here, or click to browse</small>
           </div>
-          <input ref={fileRef} type="file" style={{ display: "none" }} accept=".pdf,.txt,.csv,.md" onChange={onFile} />
+          <input ref={fileRef} type="file" style={{ display: "none" }} accept=".pdf,.docx,.txt,.csv,.md" onChange={onFile} />
           {uploadError && <div className="mg-uperr">{uploadError}</div>}
 
           <div className="mg-doclist">

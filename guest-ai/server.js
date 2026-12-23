@@ -19,6 +19,7 @@
 import express from "express";
 import cors from "cors";
 import multer from "multer";
+import mammoth from "mammoth";
 import OpenAI from "openai";
 import dotenv from "dotenv";
 import { createRequire } from "module";
@@ -30,7 +31,8 @@ const require = createRequire(import.meta.url);
 const pdfParse = require("pdf-parse/lib/pdf-parse.js");
 
 // ---- configuration (reuses your ai-service/.env names, with safe defaults) ----
-const PORT = process.env.GUEST_PORT || 8787;
+// Hosts like Render/Railway inject PORT; fall back to GUEST_PORT then 8787 locally.
+const PORT = process.env.PORT || process.env.GUEST_PORT || 8787;
 const API_KEY = process.env.OPENAI_API_KEY || "";
 const BASE_URL = process.env.OPENAI_BASE_URL || "https://generativelanguage.googleapis.com/v1beta/openai/";
 const EMBEDDING_MODEL = process.env.EMBEDDING_MODEL || "gemini-embedding-001";
@@ -74,6 +76,11 @@ async function extractPages(buf, name) {
       },
     });
     return pages.length ? pages : [""];
+  }
+  if (lower.endsWith(".docx")) {
+    // Word files have no fixed pages; treat the whole document as one "page".
+    const { value } = await mammoth.extractRawText({ buffer: buf });
+    return [value || ""];
   }
   // txt / csv / md / anything else readable: treat as a single "page"
   return [buf.toString("utf8")];
