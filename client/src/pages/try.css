@@ -38,7 +38,7 @@
 .mg-drop b{color:var(--ink);font-weight:600;font-size:14.5px}
 .mg-drop small{display:block;margin-top:5px;font-size:12px}
 .mg-doclist{margin-top:16px;display:grid;gap:10px}
-.mg-doc{display:flex;gap:11px;align-items:center;background:var(--canvas);border:1px solid var(--line);border-radius:12px;padding:11px 12px;cursor:pointer}
+.mg-doc{display:flex;gap:11px;align-items:center;background:var(--canvas);border:1px solid var(--line);border-radius:12px;padding:11px 12px}
 .mg-doc.mg-active{border-color:var(--grape);box-shadow:0 0 0 2px var(--grape-soft)}
 .mg-doc.mg-error .mg-st{color:var(--tangerine)}
 .mg-doc.mg-error .mg-st .mg-dp{background:var(--tangerine);animation:none}

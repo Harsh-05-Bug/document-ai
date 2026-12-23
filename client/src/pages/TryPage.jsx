@@ -29,9 +29,7 @@ function shorten(name) {
 }
 
 export default function TryPage() {
-  const [docs, setDocs] = useState([]);           // {id,name,short,status,stage,sessionId,pages}
-  const [activeSession, setActiveSession] = useState(null);
-  const [activeName, setActiveName] = useState("");
+  const [docs, setDocs] = useState([]);           // {id,name,short,status,stage,sessionId,pages,file}
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
@@ -45,7 +43,9 @@ export default function TryPage() {
   const scrollRef = useRef(null);
   const fileRef = useRef(null);
   const nid = () => "m" + idRef.current++;
-  const hasReadyDoc = docs.some((d) => d.status === "ready");
+  const readyDocs = docs.filter((d) => d.status === "ready");
+  const sessionIds = readyDocs.map((d) => d.sessionId).filter(Boolean);
+  const hasReadyDoc = readyDocs.length > 0;
   const lastMsgId = messages.length ? messages[messages.length - 1].id : null;
 
   useEffect(() => {
@@ -89,8 +89,6 @@ export default function TryPage() {
       }
       if (!r.ok) throw new Error(data.error || "Upload failed");
       setDocs((d) => d.map((x) => (x.id === id ? { ...x, status: "ready", stage: `Ready · ${data.pages} page${data.pages === 1 ? "" : "s"}`, sessionId: data.sessionId, pages: data.pages } : x)));
-      setActiveSession(data.sessionId);
-      setActiveName(file.name);
     } catch (e) {
       clearInterval(iv);
       const down = /failed to fetch|networkerror|load failed/i.test(e.message);
@@ -115,7 +113,7 @@ export default function TryPage() {
     const q = (raw || "").trim();
     if (!q || busy) return;
 
-    if (!activeSession) {
+    if (sessionIds.length === 0) {
       setMessages((m) => [...m, { id: nid(), role: "user", text: q }, { id: nid(), role: "bot", phase: "nodoc" }]);
       return;
     }
@@ -134,7 +132,7 @@ export default function TryPage() {
       const r = await fetch(API + "/guest/ask", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ sessionId: activeSession, question: q }),
+        body: JSON.stringify({ sessionIds, question: q }),
       });
       const data = await r.json();
       clearInterval(iv);
@@ -197,22 +195,15 @@ export default function TryPage() {
   // Remove a document from the list. If it was the active one, fall back to
   // another ready document, or clear the selection.
   function removeDoc(e, id) {
-    e.stopPropagation(); // don't also trigger the card's "activate" click
-    const removed = docs.find((x) => x.id === id);
-    const next = docs.filter((x) => x.id !== id);
-    setDocs(next);
-    if (removed && removed.sessionId && removed.sessionId === activeSession) {
-      const nextReady = next.find((x) => x.status === "ready");
-      setActiveSession(nextReady ? nextReady.sessionId : null);
-      setActiveName(nextReady ? nextReady.name : "");
-    }
+    e.stopPropagation();
+    setDocs((d) => d.filter((x) => x.id !== id));
   }
 
   // Called when the guest clicks a "Save it" / "Create an account" link.
   // Stashes the active document's file so the register page can save it.
   function stashForSave() {
-    const active = docs.find((d) => d.sessionId === activeSession);
-    setGuestHandoff(active && active.file ? { file: active.file, name: active.name } : null);
+    const files = readyDocs.map((d) => d.file).filter(Boolean);
+    setGuestHandoff(files.length ? { files } : null);
   }
 
   return (
@@ -251,8 +242,7 @@ export default function TryPage() {
             {docs.map((d) => (
               <div
                 key={d.id}
-                className={"mg-doc" + (d.status === "ready" ? " mg-ready" : "") + (d.status === "error" ? " mg-error" : "") + (d.sessionId && d.sessionId === activeSession ? " mg-active" : "")}
-                onClick={() => { if (d.status === "ready") { setActiveSession(d.sessionId); setActiveName(d.name); } }}
+                className={"mg-doc" + (d.status === "ready" ? " mg-ready" : "") + (d.status === "error" ? " mg-error" : "")}
               >
                 <span className="mg-fi" aria-hidden="true">
                   <svg width="34" height="40" viewBox="0 0 34 40" fill="none"><rect x="1" y="1" width="32" height="38" rx="4" fill="var(--surface)" stroke="var(--line)" strokeWidth="2" /><rect x="7" y="9" width="20" height="3" rx="1.5" fill="var(--yellow)" /><rect x="7" y="16" width="20" height="2.5" rx="1.25" fill="var(--line)" /><rect x="7" y="22" width="14" height="2.5" rx="1.25" fill="var(--line)" /></svg>
@@ -268,14 +258,14 @@ export default function TryPage() {
             ))}
           </div>
 
-          <div className="mg-tip">Add a PDF, text or CSV file. It&apos;s read in memory for this session only — nothing is saved.</div>
+          <div className="mg-tip">Add one or more files — I&apos;ll search across all of them. Everything is read in memory for this session only, nothing saved.</div>
         </aside>
 
         {/* chat */}
         <section className="mg-chat">
           {messages.length > 0 && (
             <div className="mg-chathead">
-              <span className="mg-chdoc">{activeName ? shorten(activeName) : "Chat"}</span>
+              <span className="mg-chdoc">{readyDocs.length === 0 ? "Chat" : readyDocs.length === 1 ? shorten(readyDocs[0].name) : readyDocs.length + " documents"}</span>
               <button className="mg-newchat" onClick={newChat}>
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M12 5v14M5 12h14" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" /></svg>
                 New chat
@@ -289,8 +279,8 @@ export default function TryPage() {
                   <div className="mg-orb"><svg width="34" height="34" viewBox="0 0 24 24" fill="none"><path d="M8 10h8M8 14h5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /><path d="M21 12a8 8 0 01-8 8H5l-1.5 1.5A1 1 0 012 20.8V12a8 8 0 018-8h3a8 8 0 018 8z" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" /></svg></div>
                   {hasReadyDoc ? (
                     <>
-                      <h2>Ask {activeName ? "“" + shorten(activeName) + "”" : "your document"} anything</h2>
-                      <p>I&apos;ll answer only from this document and show you the page behind every claim.</p>
+                      <h2>{readyDocs.length === 1 ? "Ask your document anything" : `Ask across your ${readyDocs.length} documents`}</h2>
+                      <p>I&apos;ll answer only from {readyDocs.length === 1 ? "this document" : "these documents"} and show you the page behind every claim.</p>
                       <div className="mg-chips">
                         {CHIPS.map((q) => (<button key={q} className="mg-chip" onClick={() => ask(q)}>{q}</button>))}
                       </div>

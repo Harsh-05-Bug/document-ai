@@ -7,7 +7,7 @@
  * /try and /register (no page reload) but is naturally gone on a refresh —
  * which is fine, that's the "nothing is stored" promise.
  */
-let pending = null; // { file: File, name: string } | null
+let pending = null; // { files: File[] } | null
 
 export function setGuestHandoff(data) {
   pending = data || null;

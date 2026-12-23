@@ -33,8 +33,10 @@ export default function RegisterPage() {
       // brand-new workspace before landing on the documents page. The upload
       // interceptor attaches the new token + workspace automatically.
       const handoff = pendingInvite ? null : takeGuestHandoff();
-      if (handoff && handoff.file) {
-        try { await uploadDocument(handoff.file); } catch { /* non-fatal — they can re-upload from Documents */ }
+      if (handoff && handoff.files && handoff.files.length) {
+        for (const f of handoff.files) {
+          try { await uploadDocument(f); } catch { /* non-fatal — they can re-upload from Documents */ }
+        }
       }
 
       navigate(pendingInvite ? `/join/${pendingInvite}` : "/documents", { replace: true });

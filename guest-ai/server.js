@@ -131,7 +131,7 @@ function cosine(a, b) {
 const REFUSAL_PHRASE = "I couldn't find that in this document";
 async function generate(question, passages) {
   if (MOCK) return `Based on the document: ${passages[0].text.slice(0, 120)}… [1] (mock answer — your real key will give a proper response).`;
-  const context = passages.map((p, i) => `[${i + 1}] (page ${p.page})\n${p.text}`).join("\n\n");
+  const context = passages.map((p, i) => `[${i + 1}] (${p.filename || "document"}, page ${p.page})\n${p.text}`).join("\n\n");
   const system =
     `You answer questions strictly from the passages provided from the user's document. ` +
     `Use only what the passages say; never add outside facts. Cite sources inline like [1], [2]. ` +
@@ -197,14 +197,23 @@ app.post("/guest/upload", rateLimit, upload.single("file"), async (req, res) => 
 
 app.post("/guest/ask", rateLimit, async (req, res) => {
   try {
-    const { sessionId, question } = req.body || {};
-    const s = sessions.get(sessionId);
-    if (!s) return res.status(404).json({ error: "This session expired. Please upload the document again." });
+    let { sessionId, sessionIds, question } = req.body || {};
+    // Accept one id (sessionId) or many (sessionIds) — we search across all of them.
+    if (!Array.isArray(sessionIds)) sessionIds = sessionId ? [sessionId] : [];
+    const active = sessionIds.map((id) => sessions.get(id)).filter(Boolean);
+    if (active.length === 0) return res.status(404).json({ error: "This session expired. Please upload the document again." });
     if (!question || !question.trim()) return res.status(400).json({ error: "Empty question." });
 
-    s.created = Date.now(); // touch, so it doesn't expire mid-chat
+    // Pool passages from every chosen document, tagging each with its filename.
+    const now = Date.now();
+    const pool = [];
+    for (const s of active) {
+      s.created = now; // touch so it doesn't expire mid-chat
+      for (const c of s.chunks) pool.push({ text: c.text, page: c.page, embedding: c.embedding, filename: s.filename });
+    }
+
     const [qv] = await embed([question]);
-    const ranked = s.chunks
+    const ranked = pool
       .map((c) => ({ ...c, score: cosine(qv, c.embedding) }))
       .sort((a, b) => b.score - a.score);
 
@@ -220,7 +229,7 @@ app.post("/guest/ask", rateLimit, async (req, res) => {
 
     const sources = top.map((c, i) => ({
       index: i + 1,
-      filename: s.filename,
+      filename: c.filename,
       page: c.page,
       score: Math.round(c.score * 100),
       snippet: c.text.slice(0, 160).trim(),
