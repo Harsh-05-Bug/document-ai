@@ -250,6 +250,21 @@ app.post("/guest/upload", rateLimit, upload.single("file"), async (req, res) => 
   }
 });
 
+// Pick the sentence in a passage that best overlaps the question's words, so
+// the UI can highlight the exact line an answer rests on.
+function bestSentence(text, queryTokens) {
+  // Skip bare numbers / headers like "7." so we never highlight a fragment.
+  const sentences = text.split(/(?<=[.!?])\s+/).map((s) => s.trim()).filter((s) => tokenize(s).length >= 3);
+  const qset = new Set(queryTokens);
+  let best = "", bestScore = 0; // require at least one real word overlap
+  for (const s of sentences) {
+    let score = 0;
+    for (const t of tokenize(s)) if (qset.has(t)) score++;
+    if (score > bestScore) { bestScore = score; best = s; }
+  }
+  return best; // "" when nothing overlapped → the UI shows a plain snippet
+}
+
 app.post("/guest/ask", rateLimit, async (req, res) => {
   try {
     let { sessionId, sessionIds, question, history } = req.body || {};
@@ -307,13 +322,21 @@ app.post("/guest/ask", rateLimit, async (req, res) => {
       return res.json({ refused: true, reason: "The model couldn't find this in the retrieved passages." });
     }
 
-    const sources = top.map((c, i) => ({
-      index: i + 1,
-      filename: c.filename,
-      page: c.page,
-      score: Math.round(c.score * 100),
-      snippet: c.text.slice(0, 160).trim(),
-    }));
+    const qTokens = tokenize(baseQuery);
+    const sources = top.map((c, i) => {
+      const sentence = bestSentence(c.text, qTokens);
+      let snippet, highlight;
+      if (sentence) {
+        const idx = c.text.indexOf(sentence);
+        const start = Math.max(0, idx - 40);
+        snippet = (start > 0 ? "…" : "") + c.text.slice(start, Math.min(c.text.length, idx + sentence.length + 60)).trim();
+        highlight = sentence.slice(0, 220); // the exact line behind the answer
+      } else {
+        snippet = c.text.slice(0, 160).trim();
+        highlight = "";
+      }
+      return { index: i + 1, filename: c.filename, page: c.page, score: Math.round(c.score * 100), snippet, highlight };
+    });
     const topScore = Math.max(...sources.map((s) => s.score));
     const confidence = { level: confidenceLevel(topScore), score: topScore };
 

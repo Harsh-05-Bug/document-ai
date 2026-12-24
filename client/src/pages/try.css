@@ -140,6 +140,7 @@
 .mg-actbtn:hover{border-color:var(--grape);color:var(--grape)}
 .mg-chathead{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 16px;border-bottom:1px solid var(--line);background:var(--surface)}
 .mg-chdoc{font-size:13px;font-weight:600;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mg-chactions{display:flex;align-items:center;gap:8px;flex:none}
 .mg-newchat{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:var(--grape);background:none;border:1px solid var(--line);border-radius:999px;padding:6px 14px;cursor:pointer;transition:border-color .15s,background .15s;flex:none}
 .mg-newchat:hover{border-color:var(--grape);background:var(--grape-soft)}
 .mg-docx{margin-left:auto;flex:none;width:26px;height:26px;border-radius:7px;border:none;background:none;color:var(--muted);display:grid;place-items:center;cursor:pointer;transition:background .15s,color .15s}
@@ -159,6 +160,7 @@
 .mg-src .mg-pg{display:block;font-size:12px;color:var(--muted);margin-top:2px}
 .mg-src .mg-pg b{color:var(--aqua);font-weight:700}
 .mg-src .mg-snip{display:block;font-size:12.5px;color:var(--muted);margin-top:5px;line-height:1.45}
+.mg-src .mg-mk{background:linear-gradient(transparent 55%,var(--yellow) 55%);color:var(--ink);padding:0 1px;font-weight:500}
 .mg-trace{display:flex;flex-direction:column;gap:9px;font-size:14px;color:var(--muted)}
 .mg-trace .mg-s{display:flex;align-items:center;gap:10px;opacity:.4;transition:opacity .3s}
 .mg-trace .mg-s.mg-active{opacity:1;color:var(--ink)}

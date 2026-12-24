@@ -6,6 +6,15 @@ import { useTheme, ThemeIcon } from "./theme.jsx";
 import { SAMPLES } from "./samples.js";
 import "./try.css";
 
+// Render a source snippet, marking the exact sentence the answer rests on.
+function renderSnippet(s) {
+  const text = s.snippet || "";
+  const hl = s.highlight;
+  const i = hl ? text.indexOf(hl) : -1;
+  if (i < 0) return <>“{text}…”</>;
+  return <>“{text.slice(0, i)}<mark className="mg-mk">{hl}</mark>{text.slice(i + hl.length)}…”</>;
+}
+
 function SampleIcon({ name }) {
   if (name === "cloud") return (<svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M7 18a4 4 0 010-8 5 5 0 019.6-1.3A3.5 3.5 0 0117.5 18H7z" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" /></svg>);
   if (name === "briefcase") return (<svg width="16" height="16" viewBox="0 0 24 24" fill="none"><rect x="3" y="7" width="18" height="13" rx="2" stroke="currentColor" strokeWidth="2" /><path d="M8 7V5a2 2 0 012-2h4a2 2 0 012 2v2" stroke="currentColor" strokeWidth="2" /></svg>);
@@ -123,6 +132,37 @@ export default function TryPage() {
     if (docs.some((d) => d.name === sample.filename)) return;
     const file = new File([sample.text], sample.filename, { type: "text/plain" });
     uploadFile(file);
+  }
+
+  // Download the whole Q&A (with sources) as a Markdown file — nothing is
+  // stored server-side, so this is how a visitor keeps their research.
+  function exportChat() {
+    const docNames = readyDocs.map((d) => d.name).join(", ");
+    const out = ["# Marginal — document chat", "", `_Exported ${new Date().toLocaleString()}_`];
+    if (docNames) out.push(`_Documents: ${docNames}_`);
+    out.push("");
+    for (const m of messages) {
+      if (m.role === "user") out.push(`## Q: ${m.text}`, "");
+      else if (m.role === "bot" && m.phase === "answer") {
+        out.push(m.answer, "");
+        if (m.sources && m.sources.length) {
+          out.push("**Sources**");
+          for (const s of m.sources) out.push(`- [${s.index}] ${s.filename}, page ${s.page} — ${s.score}% match`);
+          out.push("");
+        }
+      } else if (m.role === "bot" && m.phase === "refusal") {
+        out.push("_No answer — nothing in the document matched._", "");
+      }
+    }
+    const blob = new Blob([out.join("\n")], { type: "text/markdown" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "marginal-chat.md";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
   }
   function onDrop(e) {
     e.preventDefault();
@@ -323,10 +363,18 @@ export default function TryPage() {
           {messages.length > 0 && (
             <div className="mg-chathead">
               <span className="mg-chdoc">{readyDocs.length === 0 ? "Chat" : readyDocs.length === 1 ? shorten(readyDocs[0].name) : readyDocs.length + " documents"}</span>
-              <button className="mg-newchat" onClick={newChat}>
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M12 5v14M5 12h14" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" /></svg>
-                New chat
-              </button>
+              <div className="mg-chactions">
+                {messages.some((m) => m.role === "bot" && m.phase === "answer") && (
+                  <button className="mg-newchat" onClick={exportChat} title="Download this chat as Markdown">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M12 4v10M8 10l4 4 4-4" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /><path d="M5 19h14" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" /></svg>
+                    Export
+                  </button>
+                )}
+                <button className="mg-newchat" onClick={newChat}>
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M12 5v14M5 12h14" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" /></svg>
+                  New chat
+                </button>
+              </div>
             </div>
           )}
           <div className="mg-scroll" ref={scrollRef}>
@@ -459,7 +507,7 @@ export default function TryPage() {
                                   <span>
                                     <span className="mg-fn">{s.filename}</span>
                                     <span className="mg-pg">page {s.page} · <b>{s.score}% match</b></span>
-                                    <span className="mg-snip">“{s.snippet}…”</span>
+                                    <span className="mg-snip">{renderSnippet(s)}</span>
                                   </span>
                                 </div>
                               ))}
