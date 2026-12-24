@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { setGuestHandoff } from "./guestHandoff.js";
 import { renderMarkdown } from "./markdown.jsx";
+import { useTheme, ThemeIcon } from "./theme.jsx";
 import "./try.css";
 
 /**
@@ -30,6 +31,7 @@ function shorten(name) {
 }
 
 export default function TryPage() {
+  const [dark, setDark] = useTheme();
   const [docs, setDocs] = useState([]);           // {id,name,short,status,stage,sessionId,pages,file}
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState("");
@@ -219,8 +221,19 @@ export default function TryPage() {
     setGuestHandoff(files.length ? { files } : null);
   }
 
+  // Clicking a [n] chip in an answer scrolls to that source card and flashes it.
+  function scrollToSource(messageId, n) {
+    const el = document.getElementById("cite-" + messageId + "-" + n);
+    if (!el) return;
+    el.scrollIntoView({ behavior: "smooth", block: "center" });
+    el.classList.remove("mg-src-flash");
+    void el.offsetWidth; // restart the animation if it's already running
+    el.classList.add("mg-src-flash");
+    window.setTimeout(() => el.classList.remove("mg-src-flash"), 1500);
+  }
+
   return (
-    <div className="mg-try">
+    <div className={"mg-try" + (dark ? " mg-dark" : "")}>
       <div className="mg-sessionbar">
         <span className="mg-flash" />
         This is your private free session — nothing is saved. Close the tab and it&apos;s gone.
@@ -230,10 +243,15 @@ export default function TryPage() {
       <div className="mg-applayout">
         {/* documents */}
         <aside className="mg-docside">
-          <h3>
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="none"><path d="M4 7a2 2 0 012-2h4l2 2h6a2 2 0 012 2v8a2 2 0 01-2 2H6a2 2 0 01-2-2V7z" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" /></svg>
-            Your documents
-          </h3>
+          <div className="mg-sidehead">
+            <h3>
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none"><path d="M4 7a2 2 0 012-2h4l2 2h6a2 2 0 012 2v8a2 2 0 01-2 2H6a2 2 0 01-2-2V7z" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" /></svg>
+              Your documents
+            </h3>
+            <button className="mg-themebtn" onClick={() => setDark((d) => !d)} aria-label="Toggle dark mode" title="Toggle dark mode">
+              <ThemeIcon dark={dark} />
+            </button>
+          </div>
 
           <div
             className={"mg-drop" + (drag ? " mg-drag" : "")}
@@ -361,7 +379,7 @@ export default function TryPage() {
                           <div className="mg-ans">
                             {m.streaming
                               ? <>{m.answer.split(/(\s+)/).slice(0, m.revealed).join("")}<span className="mg-caret" /></>
-                              : renderMarkdown(m.answer)}
+                              : renderMarkdown(m.answer, { onCite: (n) => scrollToSource(m.id, n) })}
                           </div>
                           {!m.streaming && m.confidence && (
                             <div className={"mg-conf mg-conf-" + m.confidence.level}>
@@ -382,7 +400,7 @@ export default function TryPage() {
                             <div className="mg-ansrc">
                               <div className="mg-lbl">{m.sources.length === 1 ? "1 source" : m.sources.length + " sources"}</div>
                               {m.sources.map((s) => (
-                                <div className="mg-src" key={s.index}>
+                                <div className="mg-src" key={s.index} id={"cite-" + m.id + "-" + s.index}>
                                   <span className="mg-ix">{s.index}</span>
                                   <span>
                                     <span className="mg-fn">{s.filename}</span>
