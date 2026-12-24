@@ -316,7 +316,19 @@ app.post("/guest/ask", rateLimit, async (req, res) => {
     }));
     const topScore = Math.max(...sources.map((s) => s.score));
     const confidence = { level: confidenceLevel(topScore), score: topScore };
-    res.json({ answer, sources, confidence });
+
+    // Real telemetry from the retrieval pipeline — surfaced to the UI so the
+    // hybrid search is visible, not just claimed.
+    const trace = {
+      passages: pool.length,                     // chunks searched across all docs
+      queries: queries.length,                   // query variations (multi-query)
+      vectorTop: Math.round(topVec * 100),       // best dense (semantic) match
+      keywordHits: bm.filter((x) => x > 0).length, // passages BM25 matched on words
+      fusedCandidates: fused.length,             // candidates after RRF fusion
+      selected: top.length,                      // passages kept after MMR
+      threshold: Math.round(THRESHOLD * 100),    // refusal floor
+    };
+    res.json({ answer, sources, confidence, trace });
   } catch (e) {
     console.error("ask error:", e.message);
     res.status(500).json({ error: "Couldn't answer that: " + e.message });

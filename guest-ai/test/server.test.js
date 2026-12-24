@@ -1,4 +1,4 @@
-/**
+*/**
  * API tests for the free-lane helper. Dependency-free: uses Node's built-in
  * test runner (`node --test`), spawning the real server in MOCK mode so no
  * Gemini key or network is needed.
@@ -81,6 +81,11 @@ test("ask returns an answer that cites the source file", async () => {
   assert.equal(body.sources[0].filename, "deposit.txt");
   assert.ok(body.sources[0].page >= 1, "source has a page number");
   assert.ok(body.confidence && ["high", "medium", "low"].includes(body.confidence.level), "has a confidence level");
+  // real retrieval telemetry is returned for the UI trace
+  assert.ok(body.trace, "has a retrieval trace");
+  assert.ok(body.trace.passages >= 1, "trace reports passages searched");
+  assert.ok(body.trace.selected >= 1 && body.trace.selected <= body.trace.passages, "trace reports passages used");
+  assert.equal(typeof body.trace.threshold, "number", "trace reports the relevance floor");
 });
 
 test("ask across multiple documents cites both files", async () => {

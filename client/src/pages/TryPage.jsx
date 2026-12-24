@@ -3,7 +3,14 @@ import { Link } from "react-router-dom";
 import { setGuestHandoff } from "./guestHandoff.js";
 import { renderMarkdown } from "./markdown.jsx";
 import { useTheme, ThemeIcon } from "./theme.jsx";
+import { SAMPLES } from "./samples.js";
 import "./try.css";
+
+function SampleIcon({ name }) {
+  if (name === "cloud") return (<svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M7 18a4 4 0 010-8 5 5 0 019.6-1.3A3.5 3.5 0 0117.5 18H7z" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" /></svg>);
+  if (name === "briefcase") return (<svg width="16" height="16" viewBox="0 0 24 24" fill="none"><rect x="3" y="7" width="18" height="13" rx="2" stroke="currentColor" strokeWidth="2" /><path d="M8 7V5a2 2 0 012-2h4a2 2 0 012 2v2" stroke="currentColor" strokeWidth="2" /></svg>);
+  return (<svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M3 11l9-7 9 7" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" /><path d="M5 10v9a1 1 0 001 1h12a1 1 0 001-1v-9" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" /></svg>);
+}
 
 /**
  * Free lane — the no-login "try it" experience, wired to the guest-ai helper.
@@ -110,6 +117,13 @@ export default function TryPage() {
     if (f) uploadFile(f);
     e.target.value = "";
   }
+
+  // One-click demo: turn a built-in sample into a File and run the normal pipeline.
+  function loadSample(sample) {
+    if (docs.some((d) => d.name === sample.filename)) return;
+    const file = new File([sample.text], sample.filename, { type: "text/plain" });
+    uploadFile(file);
+  }
   function onDrop(e) {
     e.preventDefault();
     setDrag(false);
@@ -158,7 +172,7 @@ export default function TryPage() {
       } else {
         const full = data.answer || "";
         const words = full.split(/(\s+)/); // keep the whitespace tokens
-        setMessages((m) => m.map((x) => (x.id === botId ? { ...x, phase: "answer", answer: full, sources: data.sources || [], confidence: data.confidence || null, revealed: 0, streaming: true } : x)));
+        setMessages((m) => m.map((x) => (x.id === botId ? { ...x, phase: "answer", answer: full, sources: data.sources || [], confidence: data.confidence || null, trace: data.trace || null, revealed: 0, streaming: true } : x)));
         // reveal the answer word by word for a live, "typing" feel
         let i = 0;
         const rv = setInterval(() => {
@@ -269,6 +283,18 @@ export default function TryPage() {
           <input ref={fileRef} type="file" style={{ display: "none" }} accept=".pdf,.docx,.txt,.csv,.md" onChange={onFile} />
           {uploadError && <div className="mg-uperr">{uploadError}</div>}
 
+          {docs.length === 0 && (
+            <div className="mg-sidesamples">
+              <div className="mg-samples-lbl">or try an example</div>
+              {SAMPLES.map((s) => (
+                <button key={s.id} className="mg-sidesample" onClick={() => loadSample(s)}>
+                  <span className="mg-sampleic"><SampleIcon name={s.icon} /></span>
+                  {s.label}
+                </button>
+              ))}
+            </div>
+          )}
+
           <div className="mg-doclist">
             {docs.map((d) => (
               <div
@@ -333,6 +359,17 @@ export default function TryPage() {
                     <>
                       <h2>Add a document to begin</h2>
                       <p>Drop a PDF, text or CSV file into the panel on the left. Once it&apos;s ready, ask it anything and every answer cites the page it came from.</p>
+                      <div className="mg-samples">
+                        <div className="mg-samples-lbl">No file handy? Try an example</div>
+                        <div className="mg-samplerow">
+                          {SAMPLES.map((s) => (
+                            <button key={s.id} className="mg-samplebtn" onClick={() => loadSample(s)}>
+                              <span className="mg-sampleic"><SampleIcon name={s.icon} /></span>
+                              {s.label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
                     </>
                   )}
                 </div>
@@ -387,6 +424,23 @@ export default function TryPage() {
                               {m.confidence.level === "high" ? "High confidence" : m.confidence.level === "medium" ? "Medium confidence" : "Low confidence — double-check this"}
                               <span className="mg-cscore">{m.confidence.score}% match</span>
                             </div>
+                          )}
+                          {!m.streaming && m.trace && (
+                            <details className="mg-tracebox">
+                              <summary>
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none"><circle cx="11" cy="11" r="7" stroke="currentColor" strokeWidth="2" /><path d="M20 20l-3.5-3.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>
+                                How it found this
+                              </summary>
+                              <div className="mg-tracegrid">
+                                <div><b>{m.trace.passages}</b><span>passages searched</span></div>
+                                <div><b>{m.trace.queries}</b><span>query {m.trace.queries === 1 ? "variation" : "variations"}</span></div>
+                                <div><b>{m.trace.vectorTop}%</b><span>top semantic match</span></div>
+                                <div><b>{m.trace.keywordHits}</b><span>keyword matches</span></div>
+                                <div><b>{m.trace.fusedCandidates}</b><span>fused candidates</span></div>
+                                <div><b>{m.trace.selected}</b><span>passages used</span></div>
+                              </div>
+                              <div className="mg-traceflow">Semantic vectors + BM25 keywords → Reciprocal Rank Fusion → MMR diversity → answered only above the {m.trace.threshold}% relevance floor.</div>
+                            </details>
                           )}
                           {!m.streaming && (
                             <div className="mg-actions">
