@@ -79,6 +79,11 @@
 .mg-msg.mg-bot .mg-content{background:var(--surface);border:1px solid var(--line);border-radius:16px;border-bottom-left-radius:5px;padding:15px 17px}
 .mg-ans{font-size:15.5px;line-height:1.6}
 .mg-ans .mg-hl{background:linear-gradient(transparent 58%,var(--yellow) 58%);padding:0 2px;font-weight:500;background-size:0% 100%;background-repeat:no-repeat;animation:mgSweep 1s ease forwards;animation-delay:.25s}
+.mg-mdp{margin:0 0 8px}
+.mg-mdp:last-child{margin-bottom:0}
+.mg-mdlist{margin:6px 0 8px;padding-left:20px;display:grid;gap:4px}
+.mg-mdlist li{font-size:15.5px;line-height:1.5}
+.mg-ans .mg-code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px;background:var(--grape-soft,#efe9ff);padding:1px 6px;border-radius:5px}
 .mg-caret{display:inline-block;width:7px;height:1.05em;background:var(--grape);border-radius:2px;margin-left:2px;vertical-align:text-bottom;animation:mgBlink 1s steps(2,start) infinite}
 @keyframes mgBlink{50%{opacity:0}}
 .mg-followups{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}

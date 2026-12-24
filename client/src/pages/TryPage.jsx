@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { setGuestHandoff } from "./guestHandoff.js";
+import { renderMarkdown } from "./markdown.jsx";
 import "./try.css";
 
 /**
@@ -358,8 +359,9 @@ export default function TryPage() {
                       {m.phase === "answer" && (
                         <>
                           <div className="mg-ans">
-                            {m.streaming ? m.answer.split(/(\s+)/).slice(0, m.revealed).join("") : m.answer}
-                            {m.streaming && <span className="mg-caret" />}
+                            {m.streaming
+                              ? <>{m.answer.split(/(\s+)/).slice(0, m.revealed).join("")}<span className="mg-caret" /></>
+                              : renderMarkdown(m.answer)}
                           </div>
                           {!m.streaming && m.confidence && (
                             <div className={"mg-conf mg-conf-" + m.confidence.level}>

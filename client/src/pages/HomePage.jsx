@@ -19,6 +19,23 @@ export default function HomePage() {
     try { localStorage.setItem("mg-theme", dark ? "dark" : "light"); } catch (e) { /* ignore */ }
   }, [dark]);
 
+  // Reveal elements as they scroll into view. Fully progressive: if the
+  // browser lacks IntersectionObserver or the user prefers reduced motion,
+  // nothing is hidden and the page renders normally.
+  useEffect(() => {
+    const reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const items = Array.from(document.querySelectorAll(".mg-home .mg-reveal"));
+    if (reduce || typeof IntersectionObserver === "undefined" || !items.length) return;
+    document.querySelector(".mg-home")?.classList.add("mg-animate");
+    const io = new IntersectionObserver((entries) => {
+      entries.forEach((en) => {
+        if (en.isIntersecting) { en.target.classList.add("mg-in"); io.unobserve(en.target); }
+      });
+    }, { threshold: 0.12, rootMargin: "0px 0px -40px 0px" });
+    items.forEach((el) => io.observe(el));
+    return () => io.disconnect();
+  }, []);
+
   return (
     <div className={"mg-home" + (dark ? " mg-dark" : "")}>
       {/* ---------- nav ---------- */}
@@ -145,6 +162,49 @@ export default function HomePage() {
               <div className="mg-n">3</div>
               <h3>Ask, and see the source</h3>
               <p>Your question finds the closest passages, and the answer is written only from those — with the page and a match score shown for each.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* ---------- under the hood (tech showcase) ---------- */}
+      <section className="mg-band mg-uhwrap" id="engine">
+        <div className="mg-wrap">
+          <div className="mg-khead">
+            <div className="mg-ktag">Under the hood</div>
+            <h2>Not just &ldquo;chat with your PDF.&rdquo;</h2>
+            <p className="mg-ksub">Most document bots paste your file into one search and hope. Marginal runs a retrieval pipeline built the way serious RAG systems are in 2026 — so the right passage actually surfaces, and a wrong one can&apos;t sneak into the answer.</p>
+          </div>
+          <div className="mg-uhgrid">
+            <div className="mg-uhcard mg-reveal" style={{ "--ac": "var(--grape)" }}>
+              <span className="mg-uhic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none"><circle cx="8" cy="8" r="4" stroke="currentColor" strokeWidth="2" /><circle cx="16" cy="16" r="4" stroke="currentColor" strokeWidth="2" /><path d="M11 11l2 2" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg></span>
+              <h3>Hybrid retrieval</h3>
+              <p>Meaning-based vector search <b>and</b> BM25 keyword search run together, fused with Reciprocal Rank Fusion — so it finds the passage whether you quote it or paraphrase it.</p>
+            </div>
+            <div className="mg-uhcard mg-reveal" style={{ "--ac": "var(--pink)" }}>
+              <span className="mg-uhic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M4 7h11M4 12h7M4 17h9" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /><path d="M17 9l3 3-3 3" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg></span>
+              <h3>Query rewriting</h3>
+              <p>Your question is expanded into several phrasings before the search runs, so a passage worded differently from how you asked still gets found.</p>
+            </div>
+            <div className="mg-uhcard mg-reveal" style={{ "--ac": "var(--tangerine)" }}>
+              <span className="mg-uhic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none"><circle cx="7" cy="7" r="2.5" stroke="currentColor" strokeWidth="2" /><circle cx="17" cy="7" r="2.5" stroke="currentColor" strokeWidth="2" /><circle cx="12" cy="17" r="2.5" stroke="currentColor" strokeWidth="2" /></svg></span>
+              <h3>Diverse sources</h3>
+              <p>Maximal Marginal Relevance trims near-duplicate passages, so answers draw on distinct parts of the document instead of the same line three times.</p>
+            </div>
+            <div className="mg-uhcard mg-reveal" style={{ "--ac": "var(--aqua)" }}>
+              <span className="mg-uhic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6l7-3z" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" /><path d="M9 15l6-6M9 9l6 6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg></span>
+              <h3>A refusal floor</h3>
+              <p>If nothing clears a relevance threshold, Marginal says it doesn&apos;t know rather than inventing something. No match, no answer.</p>
+            </div>
+            <div className="mg-uhcard mg-reveal" style={{ "--ac": "var(--grape)" }}>
+              <span className="mg-uhic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M4 18V9M10 18V5M16 18v-6M22 18H2" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg></span>
+              <h3>Confidence scores</h3>
+              <p>Every answer carries a high / medium / low badge from its retrieval score, so you know at a glance when it&apos;s worth a second look.</p>
+            </div>
+            <div className="mg-uhcard mg-reveal" style={{ "--ac": "var(--pink)" }}>
+              <span className="mg-uhic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M5 12l5 5L19 7" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /><path d="M3 20h18" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg></span>
+              <h3>Measured, not vibes</h3>
+              <p>A built-in evaluation harness scores retrieval hit-rate and answer accuracy on a labelled question set — the pipeline is tested, not guessed.</p>
             </div>
           </div>
         </div>
