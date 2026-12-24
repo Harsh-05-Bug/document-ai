@@ -56,6 +56,20 @@
 .mg-alt a{color:var(--grape);font-weight:600}
 .mg-alt a:hover{text-decoration:underline}
 
+/* theme toggle */
+.mg-auth .mg-themebtn{width:40px;height:40px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--ink);display:grid;place-items:center;cursor:pointer;transition:border-color .15s,background .15s}
+.mg-auth .mg-themebtn:hover{border-color:var(--grape);background:var(--grape-soft)}
+.mg-auth-theme{position:fixed;top:16px;right:16px;z-index:20}
+
+/* dark mode — follows the mg-theme setting shared with the rest of the site */
+.mg-auth.mg-dark{
+  --canvas:#120a26; --surface:#1b1138; --ink:#f4f1ff; --muted:#a79fc8; --line:#2c2052;
+  --grape:#9a6bff; --grape-soft:#241a4d;
+}
+/* the pitch panel is always a dark panel, so keep its "canvas" (text) light */
+.mg-auth.mg-dark .mg-auth-pitch{--canvas:#f4f1ff;background:#0b0518}
+.mg-auth.mg-dark .mg-err{color:#ff9ec4}
+
 @media (max-width:980px){
   .mg-auth{grid-template-columns:1fr}
   .mg-auth-pitch{display:none}

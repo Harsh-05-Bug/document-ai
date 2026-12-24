@@ -1,5 +1,6 @@
-import { useState, useEffect } from "react";
+import { useEffect } from "react";
 import { Link } from "react-router-dom";
+import { useTheme } from "./theme.jsx";
 import "./home.css";
 
 /**
@@ -12,12 +13,7 @@ import "./home.css";
 const TRY_PATH = "/try";
 
 export default function HomePage() {
-  const [dark, setDark] = useState(() => {
-    try { return localStorage.getItem("mg-theme") === "dark"; } catch { return false; }
-  });
-  useEffect(() => {
-    try { localStorage.setItem("mg-theme", dark ? "dark" : "light"); } catch (e) { /* ignore */ }
-  }, [dark]);
+  const [dark, setDark] = useTheme();
 
   // Reveal elements as they scroll into view. Fully progressive: if the
   // browser lacks IntersectionObserver or the user prefers reduced motion,

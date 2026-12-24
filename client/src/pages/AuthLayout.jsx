@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import { useTheme, ThemeIcon } from "./theme.jsx";
 import "./auth.css";
 
 /** The colorful split-screen shell shared by the login and register pages.
@@ -17,8 +18,12 @@ function Glyph({ size = 30 }) {
 }
 
 export default function AuthLayout({ children }) {
+  const [dark, setDark] = useTheme();
   return (
-    <div className="mg-auth">
+    <div className={"mg-auth" + (dark ? " mg-dark" : "")}>
+      <button className="mg-themebtn mg-auth-theme" onClick={() => setDark((d) => !d)} aria-label="Toggle dark mode" title="Toggle dark mode">
+        <ThemeIcon dark={dark} />
+      </button>
       <aside className="mg-auth-pitch">
         <span className="mg-blob a" /><span className="mg-blob b" />
         <Link className="mg-auth-brand" to="/"><Glyph /> Marginal</Link>

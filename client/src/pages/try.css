@@ -31,7 +31,18 @@
 
 /* left: documents */
 .mg-docside{border-right:1px solid var(--line);background:var(--surface);padding:22px 18px;overflow:auto}
-.mg-docside h3{font-size:15px;font-family:var(--sans);font-weight:700;display:flex;align-items:center;gap:8px;margin-bottom:14px}
+.mg-sidehead{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px}
+.mg-docside h3{font-size:15px;font-family:var(--sans);font-weight:700;display:flex;align-items:center;gap:8px;margin:0}
+.mg-try .mg-themebtn{width:38px;height:38px;flex:none;border-radius:999px;border:1px solid var(--line);background:var(--canvas);color:var(--ink);display:grid;place-items:center;cursor:pointer;transition:border-color .15s,background .15s,color .15s}
+.mg-try .mg-themebtn:hover{border-color:var(--grape);background:var(--grape-soft)}
+
+/* dark mode — same palette as the landing page, follows the mg-theme setting */
+.mg-try.mg-dark{
+  --canvas:#120a26; --surface:#1b1138; --ink:#f4f1ff; --muted:#a79fc8; --line:#2c2052;
+  --grape:#9a6bff; --grape-soft:#241a4d;
+  --shadow-lg:0 24px 60px -24px rgba(0,0,0,.6);
+}
+.mg-try.mg-dark .mg-sessionbar{background:#0b0518;color:#f4f1ff}
 .mg-drop{border:2px dashed var(--line);border-radius:14px;padding:22px 16px;text-align:center;color:var(--muted);transition:border-color .15s,background .15s;cursor:pointer}
 .mg-drop:hover,.mg-drop.mg-drag{border-color:var(--grape);background:var(--grape-soft);color:var(--ink)}
 .mg-drop .mg-ic{width:40px;height:40px;border-radius:12px;background:var(--grape-soft);color:var(--grape);display:grid;place-items:center;margin:0 auto 11px}
