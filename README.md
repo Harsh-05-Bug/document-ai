@@ -112,9 +112,16 @@ PDF" demos stop at. Everything runs in memory for a session — nothing is store
 - A **measurable refusal floor** — if no passage clears a similarity threshold,
   the model is never called and the UI says so, instead of hallucinating.
 - Answers are built strictly from retrieved passages and **cite the page** each
-  claim came from.
+  claim came from, with the exact supporting sentence highlighted in each source.
+- **Verified answers (claim-level faithfulness check)** — after an answer is
+  written, a second pass breaks it into individual claims and judges each one
+  against the retrieved sources (supported / partial / unsupported). The UI shows
+  a grounding score and flags any statement the sources don't back. This is the
+  2026 research direction on RAG faithfulness, applied as a visible trust layer.
 - A **confidence level** (high / medium / low) is derived from the best source's
   match strength and shown with every answer.
+- A **live retrieval trace** surfaces the real pipeline numbers for each answer
+  (passages searched, query variations, fused candidates, passages used).
 - **Conversational memory** — recent turns are passed back so follow-ups
   ("tell me more about that") resolve, while every fact still comes from the
   document.

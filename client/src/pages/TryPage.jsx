@@ -15,6 +15,45 @@ function renderSnippet(s) {
   return <>“{text.slice(0, i)}<mark className="mg-mk">{hl}</mark>{text.slice(i + hl.length)}…”</>;
 }
 
+// The trust layer: shows how much of an answer is grounded in the sources,
+// with a per-claim breakdown. This is the product's "answers you can trust" core.
+function VerifyPanel({ v }) {
+  if (!v || !v.total) return null;
+  const label =
+    v.level === "high" ? "Verified against your sources"
+    : v.level === "medium" ? "Mostly grounded — a couple of soft spots"
+    : "Low grounding — double-check this";
+  const vIcon = (verdict) => {
+    if (verdict === "supported") return <svg width="12" height="12" viewBox="0 0 24 24" fill="none"><path d="M5 12l5 5L19 7" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" /></svg>;
+    if (verdict === "partial") return <svg width="12" height="12" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="2" /><path d="M12 3a9 9 0 010 18z" fill="currentColor" /></svg>;
+    return <svg width="12" height="12" viewBox="0 0 24 24" fill="none"><path d="M7 7l10 10M17 7L7 17" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" /></svg>;
+  };
+  const vWord = (verdict) => (verdict === "supported" ? "Supported" : verdict === "partial" ? "Partly supported" : "Not found in sources");
+  return (
+    <details className={"mg-verify mg-verify-" + v.level}>
+      <summary>
+        <span className="mg-vtop">
+          <span className="mg-vbadge">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6l7-3z" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" /><path d="M9 12l2 2 4-4" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
+            {label}
+          </span>
+          <span className="mg-vscore">{v.score}%</span>
+        </span>
+        <span className="mg-vbar"><span style={{ width: Math.max(4, v.score) + "%" }} /></span>
+        <span className="mg-vsub">{v.supported} of {v.total} statements backed by your sources{v.flagged ? ` · ${v.flagged} flagged` : ""} · tap to inspect each</span>
+      </summary>
+      <div className="mg-vclaims">
+        {v.claims.map((c, i) => (
+          <div className={"mg-vclaim mg-vc-" + c.verdict} key={i}>
+            <span className="mg-vicon" title={vWord(c.verdict)}>{vIcon(c.verdict)}</span>
+            <span className="mg-vtext">{c.text}{c.source ? <span className="mg-vchip">source {c.source}</span> : null}</span>
+          </div>
+        ))}
+      </div>
+    </details>
+  );
+}
+
 function SampleIcon({ name }) {
   if (name === "cloud") return (<svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M7 18a4 4 0 010-8 5 5 0 019.6-1.3A3.5 3.5 0 0117.5 18H7z" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" /></svg>);
   if (name === "briefcase") return (<svg width="16" height="16" viewBox="0 0 24 24" fill="none"><rect x="3" y="7" width="18" height="13" rx="2" stroke="currentColor" strokeWidth="2" /><path d="M8 7V5a2 2 0 012-2h4a2 2 0 012 2v2" stroke="currentColor" strokeWidth="2" /></svg>);
@@ -212,7 +251,7 @@ export default function TryPage() {
       } else {
         const full = data.answer || "";
         const words = full.split(/(\s+)/); // keep the whitespace tokens
-        setMessages((m) => m.map((x) => (x.id === botId ? { ...x, phase: "answer", answer: full, sources: data.sources || [], confidence: data.confidence || null, trace: data.trace || null, revealed: 0, streaming: true } : x)));
+        setMessages((m) => m.map((x) => (x.id === botId ? { ...x, phase: "answer", answer: full, sources: data.sources || [], confidence: data.confidence || null, trace: data.trace || null, verification: data.verification || null, revealed: 0, streaming: true } : x)));
         // reveal the answer word by word for a live, "typing" feel
         let i = 0;
         const rv = setInterval(() => {
@@ -466,6 +505,7 @@ export default function TryPage() {
                               ? <>{m.answer.split(/(\s+)/).slice(0, m.revealed).join("")}<span className="mg-caret" /></>
                               : renderMarkdown(m.answer, { onCite: (n) => scrollToSource(m.id, n) })}
                           </div>
+                          {!m.streaming && m.verification && <VerifyPanel v={m.verification} />}
                           {!m.streaming && m.confidence && (
                             <div className={"mg-conf mg-conf-" + m.confidence.level}>
                               <span className="mg-cdot" />

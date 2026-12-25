@@ -43,6 +43,7 @@ const TOP_K = Number(process.env.TOP_K || 5);
 const THRESHOLD = Number(process.env.SIMILARITY_THRESHOLD || 0.35);
 const MMR_LAMBDA = Number(process.env.MMR_LAMBDA || 0.7); // relevance vs diversity (1 = pure top-k)
 const MULTI_QUERY = process.env.MULTI_QUERY !== "0"; // rewrite the query a few ways and fuse (set 0 to disable)
+const VERIFY = process.env.VERIFY !== "0"; // fact-check each answer against its sources (set 0 to disable)
 const CHUNK_WORDS = Number(process.env.CHUNK_TOKENS || 600);
 const OVERLAP_WORDS = Number(process.env.CHUNK_OVERLAP || 80);
 // MOCK=1 runs without calling Gemini (used for local testing only).
@@ -199,6 +200,79 @@ async function analyzeDoc(chunks, filename) {
   }
 }
 
+// ------------------------------ verification ------------------------------
+// After an answer is written, fact-check it against the retrieved passages:
+// break it into claims and judge whether each is grounded. This is the
+// "answers you can trust" layer — span-level faithfulness checking.
+
+// Split an answer into checkable claims (sentences), stripping citation marks.
+function splitClaims(answer) {
+  return (answer || "")
+    .replace(/\[\d+(?:\s*,\s*\d+)*\]/g, "")
+    .split(/(?<=[.!?])\s+/)
+    .map((s) => s.trim())
+    .filter((s) => tokenize(s).length >= 4);
+}
+
+// Fast, no-LLM grounding check by word overlap — used in MOCK / as a fallback.
+function heuristicVerify(claims, passages) {
+  const passTokens = passages.map((p) => new Set(tokenize(p.text)));
+  return claims.map((c) => {
+    const ct = [...new Set(tokenize(c))].filter((t) => t.length > 2);
+    if (ct.length === 0) return { text: c, verdict: "partial", source: null };
+    let best = 0, bestIdx = -1;
+    passages.forEach((_, i) => {
+      let hit = 0;
+      for (const t of ct) if (passTokens[i].has(t)) hit++;
+      const ratio = hit / ct.length;
+      if (ratio > best) { best = ratio; bestIdx = i; }
+    });
+    const verdict = best >= 0.6 ? "supported" : best >= 0.3 ? "partial" : "unsupported";
+    return { text: c, verdict, source: best >= 0.3 && bestIdx >= 0 ? bestIdx + 1 : null };
+  });
+}
+
+function scoreVerification(claims) {
+  if (claims.length === 0) return { score: 100, level: "high", supported: 0, flagged: 0, total: 0, claims: [] };
+  const weight = claims.reduce((a, c) => a + (c.verdict === "supported" ? 1 : c.verdict === "partial" ? 0.5 : 0), 0);
+  const score = Math.round((100 * weight) / claims.length);
+  const level = score >= 85 ? "high" : score >= 60 ? "medium" : "low";
+  const supported = claims.filter((c) => c.verdict === "supported").length;
+  const flagged = claims.filter((c) => c.verdict === "unsupported").length;
+  return { score, level, supported, flagged, total: claims.length, claims };
+}
+
+async function verifyAnswer(answer, passages) {
+  const claims = splitClaims(answer);
+  if (claims.length === 0) return scoreVerification([]);
+  if (MOCK || !VERIFY || !client) return scoreVerification(heuristicVerify(claims, passages));
+  try {
+    const context = passages.map((p, i) => `[${i + 1}] ${p.text}`).join("\n\n");
+    const r = await client.chat.completions.create({
+      model: LLM_MODEL,
+      messages: [
+        { role: "system", content: 'You are a strict fact-checker. Given SOURCES and a numbered list of CLAIMS, judge whether the sources support each claim. Reply with ONLY a JSON object (no markdown): {"claims":[{"verdict":"supported|partial|unsupported","source":<source number or null>}, ...]} with one entry per claim in order. "supported" = clearly stated in a source; "partial" = loosely implied; "unsupported" = not in the sources.' },
+        { role: "user", content: `SOURCES:\n${context}\n\nCLAIMS:\n${claims.map((c, i) => `${i + 1}. ${c}`).join("\n")}` },
+      ],
+      temperature: 0,
+    });
+    const raw = (r.choices[0].message.content || "").trim();
+    const parsed = JSON.parse(raw.slice(raw.indexOf("{"), raw.lastIndexOf("}") + 1));
+    const verdicts = Array.isArray(parsed.claims) ? parsed.claims : [];
+    const ok = new Set(["supported", "partial", "unsupported"]);
+    const merged = claims.map((c, i) => {
+      const v = verdicts[i] || {};
+      const verdict = ok.has(v.verdict) ? v.verdict : "partial";
+      const source = Number.isInteger(v.source) && v.source >= 1 && v.source <= passages.length ? v.source : null;
+      return { text: c, verdict, source };
+    });
+    return scoreVerification(merged);
+  } catch (e) {
+    console.error("verify error:", e.message);
+    return scoreVerification(heuristicVerify(claims, passages));
+  }
+}
+
 // --------------------------------- server ---------------------------------
 const app = express();
 app.set("trust proxy", 1); // read the real client IP behind Render/other proxies
@@ -340,6 +414,9 @@ app.post("/guest/ask", rateLimit, async (req, res) => {
     const topScore = Math.max(...sources.map((s) => s.score));
     const confidence = { level: confidenceLevel(topScore), score: topScore };
 
+    // Trust layer: fact-check the answer, claim by claim, against its sources.
+    const verification = await verifyAnswer(answer, top);
+
     // Real telemetry from the retrieval pipeline — surfaced to the UI so the
     // hybrid search is visible, not just claimed.
     const trace = {
@@ -351,7 +428,7 @@ app.post("/guest/ask", rateLimit, async (req, res) => {
       selected: top.length,                      // passages kept after MMR
       threshold: Math.round(THRESHOLD * 100),    // refusal floor
     };
-    res.json({ answer, sources, confidence, trace });
+    res.json({ answer, sources, confidence, trace, verification });
   } catch (e) {
     console.error("ask error:", e.message);
     res.status(500).json({ error: "Couldn't answer that: " + e.message });
