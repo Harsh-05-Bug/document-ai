@@ -48,6 +48,14 @@ async function ask(base, payload) {
   });
   return { status: r.status, body: await r.json() };
 }
+async function deepdive(base, payload) {
+  const r = await fetch(base + "/guest/deepdive", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  return { status: r.status, body: await r.json() };
+}
 
 let A;
 before(async () => { A = await start({ SIMILARITY_THRESHOLD: "-1", RATE_MAX: "1000" }, 8801); });
@@ -97,6 +105,21 @@ test("ask returns an answer that cites the source file", async () => {
   assert.ok(Array.isArray(body.verification.claims), "verification lists per-claim verdicts");
   assert.ok(body.verification.score >= 0 && body.verification.score <= 100, "verification score is a percentage");
   assert.ok(["high", "medium", "low"].includes(body.verification.level), "verification has a level");
+});
+
+test("deep dive plans sub-questions and returns a cited, verified report", async () => {
+  const up = await uploadText(A.base, "lease.txt",
+    "The security deposit is 2400 dollars, returned within 21 days. " +
+    "The tenant may not sublet without written consent. " +
+    "Breaking the lease early costs two months rent.");
+  const { status, body } = await deepdive(A.base, { sessionIds: [up.body.sessionId], question: "what are the deposit rules and what happens if I leave early?" });
+  assert.equal(status, 200);
+  assert.equal(body.mode, "deepdive");
+  assert.ok(Array.isArray(body.plan) && body.plan.length >= 1, "returns a research plan");
+  assert.ok(typeof body.plan[0].subquestion === "string", "each plan step has a sub-question");
+  assert.ok(body.answer && body.answer.length > 0, "returns a synthesised report");
+  assert.ok(Array.isArray(body.sources) && body.sources.length >= 1, "report cites sources");
+  assert.ok(body.verification && typeof body.verification.score === "number", "report is verified");
 });
 
 test("ask across multiple documents cites both files", async () => {

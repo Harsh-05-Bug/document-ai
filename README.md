@@ -176,6 +176,11 @@ PDF" demos stop at. Everything runs in memory for a session — nothing is store
 - **Conversational memory** — recent turns are passed back so follow-ups
   ("tell me more about that") resolve, while every fact still comes from the
   document.
+- **Deep dive (agentic research).** For a big, multi-part question, an agent
+  *plans* it into focused sub-questions, *retrieves separately* for each, then
+  *synthesises* one structured, cited report — and the answer is verified like
+  any other. Plan → act → write, with the plan and per-step source counts shown
+  in the UI. This is agentic RAG, not a single lookup.
 
 **On upload — the AI analyst brief.** One model call reads the document and
 returns a structured brief shown before you ask anything: the **document type**,

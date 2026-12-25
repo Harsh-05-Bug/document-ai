@@ -219,6 +219,21 @@
 
 /* composer */
 .mg-composer{border-top:1px solid var(--line);background:var(--surface);padding:16px clamp(18px,5vw,64px)}
+.mg-modebar{max-width:720px;margin:0 auto 9px;display:flex;align-items:center;gap:11px;flex-wrap:wrap}
+.mg-deeptoggle{display:inline-flex;align-items:center;gap:7px;font-size:12.5px;font-weight:700;color:var(--muted);background:var(--canvas);border:1px solid var(--line);border-radius:999px;padding:6px 13px;cursor:pointer;transition:color .15s,background .15s,border-color .15s}
+.mg-deeptoggle:hover{border-color:var(--grape);color:var(--grape)}
+.mg-deeptoggle-dot{width:7px;height:7px;border-radius:999px;background:var(--line);transition:background .15s}
+.mg-deeptoggle.on{color:#fff;background:var(--grape);border-color:var(--grape)}
+.mg-deeptoggle.on .mg-deeptoggle-dot{background:var(--yellow)}
+.mg-modehint{font-size:11.5px;color:var(--muted)}
+/* deep-dive research plan */
+.mg-deep{border:1px solid color-mix(in srgb,var(--grape) 35%,var(--line));border-radius:14px;background:var(--grape-soft);padding:12px 14px;margin-bottom:12px}
+.mg-deep-head{display:flex;align-items:center;gap:7px;font-size:12px;font-weight:800;letter-spacing:.03em;text-transform:uppercase;color:var(--grape);margin-bottom:10px}
+.mg-deep-plan{margin:0;padding:0;list-style:none;counter-reset:dstep;display:grid;gap:7px}
+.mg-deep-plan li{position:relative;display:flex;align-items:center;justify-content:space-between;gap:10px;padding-left:28px;font-size:13.5px;color:var(--ink);line-height:1.4}
+.mg-deep-plan li::before{counter-increment:dstep;content:counter(dstep);position:absolute;left:0;top:1px;width:20px;height:20px;border-radius:7px;background:var(--grape);color:#fff;font-size:11px;font-weight:700;display:grid;place-items:center}
+.mg-deep-q{flex:1}
+.mg-deep-n{flex:none;font-size:11px;font-weight:700;color:var(--grape);background:var(--surface);border:1px solid color-mix(in srgb,var(--grape) 25%,transparent);border-radius:999px;padding:2px 9px;white-space:nowrap}
 .mg-composer .mg-inner{max-width:720px;margin:0 auto;display:flex;gap:11px;align-items:flex-end;background:var(--canvas);border:1px solid var(--line);border-radius:16px;padding:8px 8px 8px 16px;transition:border-color .15s}
 .mg-composer .mg-inner:focus-within{border-color:var(--grape)}
 .mg-composer textarea{flex:1;border:none;background:none;resize:none;color:var(--ink);font-family:var(--sans);font-size:15.5px;padding:8px 0;max-height:140px;outline:none}

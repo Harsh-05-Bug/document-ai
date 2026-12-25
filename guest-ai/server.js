@@ -369,6 +369,161 @@ function bestSentence(text, queryTokens) {
   return best; // "" when nothing overlapped → the UI shows a plain snippet
 }
 
+// Reusable hybrid retrieval over a passage pool for a single query — shared by
+// the one-shot /ask path and the agentic /deepdive path.
+async function retrieve(pool, queryText) {
+  if (pool.length === 0) return { top: [], topVec: 0 };
+  const docsTokens = pool.map((c) => tokenize(c.text));
+  const queries = await expandQuery(queryText);
+  const qVecs = await embed(queries);
+  const vecLists = qVecs.map((qv) => {
+    const scored = pool.map((c, i) => ({ i, s: cosine(qv, c.embedding) }));
+    return { ranked: [...scored].sort((a, b) => b.s - a.s).map((x) => x.i), scores: scored.map((x) => x.s) };
+  });
+  const bestVec = pool.map((_, i) => Math.max(...vecLists.map((v) => v.scores[i])));
+  const bm = bm25Scores(queries.join(" "), docsTokens);
+  const bmRank = pool.map((_, i) => i).sort((a, b) => bm[b] - bm[a]);
+  const rrf = rrfFuse([...vecLists.map((v) => v.ranked), bmRank]);
+  const fused = pool
+    .map((c, i) => ({ ...c, score: bestVec[i], rrf: rrf.get(i) || 0 }))
+    .sort((a, b) => b.rrf - a.rrf)
+    .slice(0, Math.max(TOP_K * 4, 20));
+  const top = mmrSelect(fused, TOP_K, MMR_LAMBDA);
+  return { top, topVec: Math.max(...bestVec, 0) };
+}
+
+// ------------------------------ agentic deep dive -------------------------
+// Plan a messy question into focused sub-questions, research each, then
+// synthesise a structured, cited report. This is agentic RAG: plan → act → write.
+
+function heuristicPlan(question) {
+  const parts = question
+    .split(/\s+and\s+|\s*;\s*|\s+vs\.?\s+|\s+versus\s+/i)
+    .map((s) => s.trim().replace(/\?+$/, ""))
+    .filter((s) => tokenize(s).length >= 2);
+  if (parts.length >= 2) return parts.slice(0, 4).map((p) => (/^(what|who|when|how|why|where|is|are|can|does|do)/i.test(p) ? p : `What does the document say about ${p}`) + "?");
+  return [question.trim().replace(/\?+$/, "") + "?", "What conditions, limits or exceptions apply?", "What are the key figures, dates or amounts?"];
+}
+
+async function planResearch(question) {
+  if (MOCK || !client) return heuristicPlan(question);
+  try {
+    const r = await client.chat.completions.create({
+      model: LLM_MODEL,
+      messages: [
+        { role: "system", content: 'Break the user\'s question into 2-4 focused sub-questions that together fully answer it, each answerable from a document. Reply with ONLY JSON: {"subquestions":["...","..."]}.' },
+        { role: "user", content: question },
+      ],
+      temperature: 0.3,
+    });
+    const raw = (r.choices[0].message.content || "").trim();
+    const parsed = JSON.parse(raw.slice(raw.indexOf("{"), raw.lastIndexOf("}") + 1));
+    const subs = cleanList(parsed.subquestions, 4);
+    return subs.length >= 1 ? subs : heuristicPlan(question);
+  } catch (e) {
+    console.error("plan error:", e.message);
+    return heuristicPlan(question);
+  }
+}
+
+function mockSynthesize(question, steps, sources) {
+  const out = ["Here's a structured answer, researched one sub-question at a time:", ""];
+  for (const st of steps) {
+    out.push(`**${st.subquestion}**`);
+    if (st.sourceRefs.length) {
+      const s = sources[st.sourceRefs[0] - 1];
+      const sent = (bestSentence(s.text, tokenize(st.subquestion)) || s.text.slice(0, 160)).trim();
+      out.push(`${sent} [${st.sourceRefs[0]}]`);
+    } else {
+      out.push("The document doesn't appear to address this.");
+    }
+    out.push("");
+  }
+  out.push("_(Mock synthesis — with your real key this becomes a polished analyst report.)_");
+  return out.join("\n");
+}
+
+async function synthesizeReport(question, steps, sources) {
+  if (MOCK || !client || sources.length === 0) return mockSynthesize(question, steps, sources);
+  try {
+    const context = sources.map((c, i) => `[${i + 1}] (${c.filename}) ${c.text}`).join("\n\n");
+    const planText = steps.map((st, i) => `${i + 1}. ${st.subquestion}`).join("\n");
+    const r = await client.chat.completions.create({
+      model: LLM_MODEL,
+      messages: [
+        { role: "system", content: "You are a research analyst. Using ONLY the SOURCES, write a clear, well-structured answer to the QUESTION, organised around the SUB-QUESTIONS with a short bold label for each. Cite sources inline as [n]. If the sources don't cover something, say so plainly. Never invent facts." },
+        { role: "user", content: `QUESTION:\n${question}\n\nSUB-QUESTIONS:\n${planText}\n\nSOURCES:\n${context}` },
+      ],
+      temperature: 0.3,
+    });
+    return (r.choices[0].message.content || "").trim() || mockSynthesize(question, steps, sources);
+  } catch (e) {
+    console.error("synth error:", e.message);
+    return mockSynthesize(question, steps, sources);
+  }
+}
+
+app.post("/guest/deepdive", rateLimit, async (req, res) => {
+  try {
+    let { sessionId, sessionIds, question } = req.body || {};
+    if (!Array.isArray(sessionIds)) sessionIds = sessionId ? [sessionId] : [];
+    const active = sessionIds.map((id) => sessions.get(id)).filter(Boolean);
+    if (active.length === 0) return res.status(404).json({ error: "This session expired. Please upload the document again." });
+    if (!question || !question.trim()) return res.status(400).json({ error: "Empty question." });
+
+    const now = Date.now();
+    const pool = [];
+    for (const s of active) { s.created = now; for (const c of s.chunks) pool.push({ text: c.text, page: c.page, embedding: c.embedding, filename: s.filename }); }
+
+    // 1) Plan the research
+    const subquestions = await planResearch(question);
+
+    // 2) Research each sub-question; merge passages into one global source list
+    const globalSources = [];
+    const indexOfPassage = new Map();
+    const steps = [];
+    for (const sq of subquestions) {
+      const { top } = await retrieve(pool, sq);
+      const refs = [];
+      for (const c of top) {
+        const key = c.text.slice(0, 120);
+        let idx = indexOfPassage.get(key);
+        if (idx === undefined) { globalSources.push(c); idx = globalSources.length; indexOfPassage.set(key, idx); }
+        if (!refs.includes(idx)) refs.push(idx);
+      }
+      steps.push({ subquestion: sq, sourceRefs: refs.slice(0, 4) });
+    }
+
+    const qTokens = tokenize(question);
+    const sources = globalSources.map((c, i) => {
+      const sentence = bestSentence(c.text, qTokens);
+      let snippet, highlight;
+      if (sentence) {
+        const idx = c.text.indexOf(sentence);
+        const start = Math.max(0, idx - 40);
+        snippet = (start > 0 ? "…" : "") + c.text.slice(start, Math.min(c.text.length, idx + sentence.length + 60)).trim();
+        highlight = sentence.slice(0, 220);
+      } else {
+        snippet = c.text.slice(0, 160).trim();
+        highlight = "";
+      }
+      return { index: i + 1, filename: c.filename, page: c.page, score: Math.round((c.score || 0) * 100), snippet, highlight };
+    });
+
+    // 3) Synthesise the cited report, then verify it
+    const answer = await synthesizeReport(question, steps, globalSources);
+    const verification = await verifyAnswer(answer, globalSources);
+    const topScore = sources.length ? Math.max(...sources.map((s) => s.score)) : 0;
+    const confidence = { level: confidenceLevel(topScore), score: topScore };
+    const plan = steps.map((st) => ({ subquestion: st.subquestion, sourceCount: st.sourceRefs.length }));
+
+    res.json({ mode: "deepdive", plan, answer, sources, verification, confidence });
+  } catch (e) {
+    console.error("deepdive error:", e.message);
+    res.status(500).json({ error: "Deep dive failed: " + e.message });
+  }
+});
+
 app.post("/guest/ask", rateLimit, async (req, res) => {
   try {
     let { sessionId, sessionIds, question, history } = req.body || {};

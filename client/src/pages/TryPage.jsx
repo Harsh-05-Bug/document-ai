@@ -105,6 +105,7 @@ function SampleIcon({ name }) {
 const API = (import.meta.env && import.meta.env.VITE_GUEST_API_URL) || "http://localhost:8787";
 
 const TRACE = ["Reading your question", "Searching your document", "Writing an answer from the passages found"];
+const DEEP_TRACE = ["Planning the research", "Breaking it into sub-questions", "Researching each angle", "Synthesizing a cited report", "Verifying every claim"];
 const CHIPS = ["Summarize this document", "What are the key points?", "What dates or amounts are mentioned?"];
 const FOLLOWUPS = ["Summarize the key points", "Any important dates or amounts?", "Explain that more simply"];
 
@@ -117,6 +118,7 @@ function shorten(name) {
 
 export default function TryPage() {
   const [dark, setDark] = useTheme();
+  const [deep, setDeep] = useState(false);        // agentic "Deep dive" research mode
   const [docs, setDocs] = useState([]);           // {id,name,short,status,stage,sessionId,pages,file}
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState("");
@@ -256,21 +258,23 @@ export default function TryPage() {
       .map((m) => (m.role === "user" ? { role: "user", text: m.text } : { role: "assistant", text: m.answer }))
       .slice(-6);
 
+    const isDeep = deep;
     setBusy(true);
     const botId = nid();
-    setMessages((m) => [...m, { id: nid(), role: "user", text: q }, { id: botId, role: "bot", phase: "thinking", traceStep: 0 }]);
+    const trace = isDeep ? DEEP_TRACE : TRACE;
+    setMessages((m) => [...m, { id: nid(), role: "user", text: q }, { id: botId, role: "bot", phase: "thinking", deep: isDeep, traceStep: 0 }]);
 
     let step = 0;
     const iv = setInterval(() => {
-      step = Math.min(step + 1, TRACE.length - 1);
+      step = Math.min(step + 1, trace.length - 1);
       setMessages((m) => m.map((x) => (x.id === botId ? { ...x, traceStep: step } : x)));
-    }, 650);
+    }, isDeep ? 900 : 650);
 
     try {
-      const r = await fetch(API + "/guest/ask", {
+      const r = await fetch(API + (isDeep ? "/guest/deepdive" : "/guest/ask"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ sessionIds, question: q, history }),
+        body: JSON.stringify(isDeep ? { sessionIds, question: q } : { sessionIds, question: q, history }),
       });
       const data = await r.json();
       clearInterval(iv);
@@ -281,7 +285,7 @@ export default function TryPage() {
       } else {
         const full = data.answer || "";
         const words = full.split(/(\s+)/); // keep the whitespace tokens
-        setMessages((m) => m.map((x) => (x.id === botId ? { ...x, phase: "answer", answer: full, sources: data.sources || [], confidence: data.confidence || null, trace: data.trace || null, verification: data.verification || null, revealed: 0, streaming: true } : x)));
+        setMessages((m) => m.map((x) => (x.id === botId ? { ...x, phase: isDeep ? "deepdive" : "answer", answer: full, plan: data.plan || null, sources: data.sources || [], confidence: data.confidence || null, trace: data.trace || null, verification: data.verification || null, revealed: 0, streaming: true } : x)));
         // reveal the answer word by word for a live, "typing" feel
         let i = 0;
         const rv = setInterval(() => {
@@ -509,7 +513,7 @@ export default function TryPage() {
                     <div className="mg-content">
                       {m.phase === "thinking" && (
                         <div className="mg-trace">
-                          {TRACE.map((label, i) => (
+                          {(m.deep ? DEEP_TRACE : TRACE).map((label, i) => (
                             <div key={i} className={"mg-s" + (i < m.traceStep ? " mg-done" : i === m.traceStep ? " mg-active" : "")}>
                               <span className="mg-ri">
                                 {i < m.traceStep
@@ -522,8 +526,26 @@ export default function TryPage() {
                         </div>
                       )}
 
-                      {m.phase === "answer" && (
+                      {(m.phase === "answer" || m.phase === "deepdive") && (
                         <>
+                          {m.phase === "deepdive" && (
+                            <div className="mg-deep">
+                              <div className="mg-deep-head">
+                                <svg width="15" height="15" viewBox="0 0 24 24" fill="none"><circle cx="11" cy="11" r="7" stroke="currentColor" strokeWidth="2" /><path d="M20 20l-3.5-3.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /><path d="M8 11h6M11 8v6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>
+                                Deep dive · researched {m.plan ? m.plan.length : 0} {m.plan && m.plan.length === 1 ? "angle" : "angles"}
+                              </div>
+                              {m.plan && (
+                                <ol className="mg-deep-plan">
+                                  {m.plan.map((p, i) => (
+                                    <li key={i}>
+                                      <span className="mg-deep-q">{p.subquestion}</span>
+                                      <span className="mg-deep-n">{p.sourceCount} {p.sourceCount === 1 ? "source" : "sources"}</span>
+                                    </li>
+                                  ))}
+                                </ol>
+                              )}
+                            </div>
+                          )}
                           <div className="mg-ans">
                             {m.streaming
                               ? <>{m.answer.split(/(\s+)/).slice(0, m.revealed).join("")}<span className="mg-caret" /></>
@@ -615,10 +637,18 @@ export default function TryPage() {
           </div>
 
           <div className="mg-composer">
+            <div className="mg-modebar">
+              <button className={"mg-deeptoggle" + (deep ? " on" : "")} onClick={() => setDeep((v) => !v)} title="Agentic research: plans sub-questions, researches each, then writes one cited report">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none"><circle cx="11" cy="11" r="7" stroke="currentColor" strokeWidth="2" /><path d="M20 20l-3.5-3.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /><path d="M8 11h6M11 8v6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>
+                Deep dive
+                <span className="mg-deeptoggle-dot" />
+              </button>
+              <span className="mg-modehint">{deep ? "Plans sub-questions, researches each, then writes one cited report" : "Turn on for big, multi-part questions"}</span>
+            </div>
             <div className="mg-inner">
               <textarea
                 rows={1}
-                placeholder={hasReadyDoc ? "Ask about the document…" : "Add a document first, then ask…"}
+                placeholder={!hasReadyDoc ? "Add a document first, then ask…" : deep ? "Ask a big, multi-part question — I'll research it…" : "Ask about the document…"}
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
                 onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }}
