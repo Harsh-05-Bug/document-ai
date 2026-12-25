@@ -122,6 +122,13 @@ test("deep dive plans sub-questions and returns a cited, verified report", async
   assert.ok(body.verification && typeof body.verification.score === "number", "report is verified");
 });
 
+test("ask accepts a language preference", async () => {
+  const up = await uploadText(A.base, "multi.txt", "The warranty period is 24 months from purchase.");
+  const { status, body } = await ask(A.base, { sessionIds: [up.body.sessionId], question: "how long is the warranty?", lang: "es" });
+  assert.equal(status, 200, "a language preference is accepted");
+  assert.ok(body.answer, "still returns an answer");
+});
+
 test("ask across multiple documents cites both files", async () => {
   const a = await uploadText(A.base, "one.txt", "Alpha is the first topic discussed here in detail.");
   const b = await uploadText(A.base, "two.txt", "Beta is the second topic discussed here in detail.");

@@ -117,15 +117,36 @@ async function embed(texts) {
   return out;
 }
 // ------------------------------- generation -------------------------------
-const REFUSAL_PHRASE = "I couldn't find that in this document";
-async function generate(question, passages, history = []) {
+// Supported answer languages. "auto" mirrors the question's own language, so a
+// Spanish question gets a Spanish answer. Dense retrieval is already
+// cross-lingual (Gemini embeddings), so only generation needs steering.
+const LANGS = {
+  auto: "the same language as the question",
+  en: "English",
+  // Indian languages
+  hi: "Hindi", bn: "Bengali", ta: "Tamil", te: "Telugu", mr: "Marathi",
+  gu: "Gujarati", kn: "Kannada", ml: "Malayalam", pa: "Punjabi", ur: "Urdu", or: "Odia",
+  // Other world languages
+  es: "Spanish", fr: "French", de: "German", pt: "Portuguese",
+  ar: "Arabic", zh: "Chinese", ja: "Japanese", ru: "Russian",
+};
+function langInstruction(lang) {
+  if (!lang || lang === "auto" || !LANGS[lang]) return "Reply in the same language as the question.";
+  return `Reply in ${LANGS[lang]}, even if the document or question is in another language.`;
+}
+// Language-independent refusal sentinel — so detection works in any language.
+const NO_ANSWER = "NO_ANSWER";
+const isRefusal = (text) => /^\s*NO_ANSWER\b/i.test(text || "");
+
+async function generate(question, passages, history = [], lang = "auto") {
   if (MOCK) return `Based on the document: ${passages[0].text.slice(0, 120)}… [1] (mock answer — your real key will give a proper response).`;
   const context = passages.map((p, i) => `[${i + 1}] (${p.filename || "document"}, page ${p.page})\n${p.text}`).join("\n\n");
   const system =
     `You answer questions strictly from the passages provided from the user's document. ` +
     `Use only what the passages say; never add outside facts. Cite sources inline like [1], [2]. ` +
     `Earlier turns are given for context so "it"/"that" resolve, but every fact must still come from the passages. ` +
-    `If the passages do not contain the answer, reply with exactly: "${REFUSAL_PHRASE}."`;
+    `${langInstruction(lang)} ` +
+    `If the passages do not contain the answer, reply with exactly ${NO_ANSWER} and nothing else.`;
   const priorMsgs = history.slice(-6).map((h) => ({ role: h.role === "assistant" ? "assistant" : "user", content: String(h.text || "") }));
   const user = `Passages:\n${context}\n\nQuestion: ${question}`;
   const r = await client.chat.completions.create({
@@ -207,7 +228,7 @@ async function analyzeDoc(chunks, filename) {
     const r = await client.chat.completions.create({
       model: LLM_MODEL,
       messages: [
-        { role: "system", content: 'You are a document analyst. Analyse the excerpt and reply with ONLY a JSON object (no markdown, no code fence): {"summary": a 2-3 sentence plain-language summary, "docType": a short label for the kind of document (e.g. "Residential lease", "Service agreement", "Employee handbook", "Research paper", "Report"), "keyPoints": array of 3-5 short factual bullets (the most important facts, figures or terms), "actions": array of 0-4 short bullets for obligations, deadlines or things the reader must do (empty if none), "risks": array of 0-4 short bullets flagging unusual terms, penalties, fees or things to watch (empty if none), "questions": array of exactly 4 short specific questions under 12 words each ending with "?"}.' },
+        { role: "system", content: 'You are a document analyst. Analyse the excerpt and reply with ONLY a JSON object (no markdown, no code fence): {"summary": a 2-3 sentence plain-language summary, "docType": a short label for the kind of document (e.g. "Residential lease", "Service agreement", "Employee handbook", "Research paper", "Report"), "keyPoints": array of 3-5 short factual bullets (the most important facts, figures or terms), "actions": array of 0-4 short bullets for obligations, deadlines or things the reader must do (empty if none), "risks": array of 0-4 short bullets flagging unusual terms, penalties, fees or things to watch (empty if none), "questions": array of exactly 4 short specific questions under 12 words each ending with "?"}. Write every field in the same language as the document.' },
         { role: "user", content: `Document: ${filename}\n\nExcerpt:\n${sample}` },
       ],
       temperature: 0.4,
@@ -411,7 +432,7 @@ async function planResearch(question) {
     const r = await client.chat.completions.create({
       model: LLM_MODEL,
       messages: [
-        { role: "system", content: 'Break the user\'s question into 2-4 focused sub-questions that together fully answer it, each answerable from a document. Reply with ONLY JSON: {"subquestions":["...","..."]}.' },
+        { role: "system", content: 'Break the user\'s question into 2-4 focused sub-questions that together fully answer it, each answerable from a document. Write the sub-questions in the same language as the user\'s question. Reply with ONLY JSON: {"subquestions":["...","..."]}.' },
         { role: "user", content: question },
       ],
       temperature: 0.3,
@@ -443,7 +464,7 @@ function mockSynthesize(question, steps, sources) {
   return out.join("\n");
 }
 
-async function synthesizeReport(question, steps, sources) {
+async function synthesizeReport(question, steps, sources, lang = "auto") {
   if (MOCK || !client || sources.length === 0) return mockSynthesize(question, steps, sources);
   try {
     const context = sources.map((c, i) => `[${i + 1}] (${c.filename}) ${c.text}`).join("\n\n");
@@ -451,7 +472,7 @@ async function synthesizeReport(question, steps, sources) {
     const r = await client.chat.completions.create({
       model: LLM_MODEL,
       messages: [
-        { role: "system", content: "You are a research analyst. Using ONLY the SOURCES, write a clear, well-structured answer to the QUESTION, organised around the SUB-QUESTIONS with a short bold label for each. Cite sources inline as [n]. If the sources don't cover something, say so plainly. Never invent facts." },
+        { role: "system", content: "You are a research analyst. Using ONLY the SOURCES, write a clear, well-structured answer to the QUESTION, organised around the SUB-QUESTIONS with a short bold label for each. Cite sources inline as [n]. If the sources don't cover something, say so plainly. Never invent facts. " + langInstruction(lang) },
         { role: "user", content: `QUESTION:\n${question}\n\nSUB-QUESTIONS:\n${planText}\n\nSOURCES:\n${context}` },
       ],
       temperature: 0.3,
@@ -465,7 +486,7 @@ async function synthesizeReport(question, steps, sources) {
 
 app.post("/guest/deepdive", rateLimit, async (req, res) => {
   try {
-    let { sessionId, sessionIds, question } = req.body || {};
+    let { sessionId, sessionIds, question, lang } = req.body || {};
     if (!Array.isArray(sessionIds)) sessionIds = sessionId ? [sessionId] : [];
     const active = sessionIds.map((id) => sessions.get(id)).filter(Boolean);
     if (active.length === 0) return res.status(404).json({ error: "This session expired. Please upload the document again." });
@@ -511,7 +532,7 @@ app.post("/guest/deepdive", rateLimit, async (req, res) => {
     });
 
     // 3) Synthesise the cited report, then verify it
-    const answer = await synthesizeReport(question, steps, globalSources);
+    const answer = await synthesizeReport(question, steps, globalSources, lang);
     const verification = await verifyAnswer(answer, globalSources);
     const topScore = sources.length ? Math.max(...sources.map((s) => s.score)) : 0;
     const confidence = { level: confidenceLevel(topScore), score: topScore };
@@ -526,7 +547,7 @@ app.post("/guest/deepdive", rateLimit, async (req, res) => {
 
 app.post("/guest/ask", rateLimit, async (req, res) => {
   try {
-    let { sessionId, sessionIds, question, history } = req.body || {};
+    let { sessionId, sessionIds, question, history, lang } = req.body || {};
     // Accept one id (sessionId) or many (sessionIds) — we search across all of them.
     if (!Array.isArray(sessionIds)) sessionIds = sessionId ? [sessionId] : [];
     if (!Array.isArray(history)) history = [];
@@ -576,8 +597,8 @@ app.post("/guest/ask", rateLimit, async (req, res) => {
     // MMR for diversity among the fused candidates.
     const top = mmrSelect(fused, TOP_K, MMR_LAMBDA);
 
-    const answer = await generate(question, top, history);
-    if (answer.toLowerCase().startsWith(REFUSAL_PHRASE.toLowerCase())) {
+    const answer = await generate(question, top, history, lang);
+    if (isRefusal(answer)) {
       return res.json({ refused: true, reason: "The model couldn't find this in the retrieved passages." });
     }
 

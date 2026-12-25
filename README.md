@@ -181,6 +181,14 @@ PDF" demos stop at. Everything runs in memory for a session — nothing is store
   *synthesises* one structured, cited report — and the answer is verified like
   any other. Plan → act → write, with the plan and per-step source counts shown
   in the UI. This is agentic RAG, not a single lookup.
+- **Multilingual.** Ask in any language, about a document in any language, and
+  pick the answer's language from the composer — 20 languages in the picker,
+  including 11 Indian languages (Hindi, Bengali, Tamil, Telugu, Marathi,
+  Gujarati, Kannada, Malayalam, Punjabi, Urdu, Odia), plus auto-detect across
+  the 100+ the model supports. Retrieval is cross-lingual out of the box (the
+  Gemini embeddings are multilingual); the model answers, briefs and summarises
+  in the chosen language, and the refusal signal is a language-independent
+  sentinel so "I don't know" is detected whatever the language.
 
 **On upload — the AI analyst brief.** One model call reads the document and
 returns a structured brief shown before you ask anything: the **document type**,

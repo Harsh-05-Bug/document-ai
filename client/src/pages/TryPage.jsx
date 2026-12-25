@@ -106,6 +106,31 @@ const API = (import.meta.env && import.meta.env.VITE_GUEST_API_URL) || "http://l
 
 const TRACE = ["Reading your question", "Searching your document", "Writing an answer from the passages found"];
 const DEEP_TRACE = ["Planning the research", "Breaking it into sub-questions", "Researching each angle", "Synthesizing a cited report", "Verifying every claim"];
+const LANGS = [
+  { code: "auto", label: "Auto-detect" },
+  { code: "en", label: "English" },
+  // Indian languages
+  { code: "hi", label: "हिन्दी (Hindi)" },
+  { code: "bn", label: "বাংলা (Bengali)" },
+  { code: "ta", label: "தமிழ் (Tamil)" },
+  { code: "te", label: "తెలుగు (Telugu)" },
+  { code: "mr", label: "मराठी (Marathi)" },
+  { code: "gu", label: "ગુજરાતી (Gujarati)" },
+  { code: "kn", label: "ಕನ್ನಡ (Kannada)" },
+  { code: "ml", label: "മലയാളം (Malayalam)" },
+  { code: "pa", label: "ਪੰਜਾਬੀ (Punjabi)" },
+  { code: "ur", label: "اردو (Urdu)" },
+  { code: "or", label: "ଓଡ଼ିଆ (Odia)" },
+  // Other world languages
+  { code: "es", label: "Español" },
+  { code: "fr", label: "Français" },
+  { code: "de", label: "Deutsch" },
+  { code: "pt", label: "Português" },
+  { code: "ar", label: "العربية" },
+  { code: "zh", label: "中文" },
+  { code: "ja", label: "日本語" },
+  { code: "ru", label: "Русский" },
+];
 const CHIPS = ["Summarize this document", "What are the key points?", "What dates or amounts are mentioned?"];
 const FOLLOWUPS = ["Summarize the key points", "Any important dates or amounts?", "Explain that more simply"];
 
@@ -119,6 +144,7 @@ function shorten(name) {
 export default function TryPage() {
   const [dark, setDark] = useTheme();
   const [deep, setDeep] = useState(false);        // agentic "Deep dive" research mode
+  const [lang, setLang] = useState("auto");       // answer language
   const [docs, setDocs] = useState([]);           // {id,name,short,status,stage,sessionId,pages,file}
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState("");
@@ -274,7 +300,7 @@ export default function TryPage() {
       const r = await fetch(API + (isDeep ? "/guest/deepdive" : "/guest/ask"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(isDeep ? { sessionIds, question: q } : { sessionIds, question: q, history }),
+        body: JSON.stringify(isDeep ? { sessionIds, question: q, lang } : { sessionIds, question: q, history, lang }),
       });
       const data = await r.json();
       clearInterval(iv);
@@ -643,7 +669,13 @@ export default function TryPage() {
                 Deep dive
                 <span className="mg-deeptoggle-dot" />
               </button>
-              <span className="mg-modehint">{deep ? "Plans sub-questions, researches each, then writes one cited report" : "Turn on for big, multi-part questions"}</span>
+              <label className="mg-langpick" title="Answer in this language — ask in any language, about a document in any language">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="2" /><path d="M3 12h18M12 3c2.5 2.5 2.5 15 0 18M12 3c-2.5 2.5-2.5 15 0 18" stroke="currentColor" strokeWidth="2" /></svg>
+                <select value={lang} onChange={(e) => setLang(e.target.value)} aria-label="Answer language">
+                  {LANGS.map((l) => <option key={l.code} value={l.code}>{l.code === "auto" ? l.label : l.label}</option>)}
+                </select>
+              </label>
+              <span className="mg-modehint">{deep ? "Plans sub-questions, researches each, then writes one cited report" : "Ask in any language · answers cite your document"}</span>
             </div>
             <div className="mg-inner">
               <textarea
