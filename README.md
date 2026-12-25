@@ -50,6 +50,57 @@ test suite rather than a claim.
 
 ## Architecture
 
+```mermaid
+flowchart TD
+    U([Visitor]) --> C
+
+    subgraph C["Browser — React + Vite"]
+        LAND[Landing page]
+        TRY[Free lane chat]
+        APPUI[Signed-in app]
+    end
+
+    TRY -->|"upload + ask"| G
+    APPUI -->|"REST + SSE"| S
+
+    subgraph Free["No-login free lane"]
+        G["guest-ai · Node + Express<br/>in-memory · nothing stored"]
+    end
+
+    subgraph Core["Signed-in backend"]
+        S["server · Node + Express<br/>auth · workspaces · permissions"]
+        A["ai-service · Python + FastAPI<br/>extract · embed · retrieve · RAG"]
+        DB[("Postgres 17 + pgvector")]
+        S --> A
+        S --> DB
+        A --> DB
+    end
+
+    G -.->|embeddings + generation| LLM["Google Gemini<br/>OpenAI-compatible API"]
+    A -.->|embeddings + generation| LLM
+
+    classDef store fill:#efe9ff,stroke:#6A2BF5,color:#1B1033;
+    class DB,LLM store;
+```
+
+Both lanes share the same retrieval pipeline — the signed-in backend adds
+workspace permissions enforced *inside* the vector search:
+
+```mermaid
+flowchart LR
+    Q[Question] --> RW[Query rewrite<br/>multi-query]
+    RW --> H{Hybrid search}
+    H --> V[Dense vectors]
+    H --> B[BM25 keywords]
+    V --> F[RRF fusion]
+    B --> F
+    F --> M[MMR diversity]
+    M --> GA[Grounded answer<br/>+ page citations]
+    GA --> VF[Verify each claim<br/>against sources]
+    VF --> O[Answer + trust score]
+    M -. below relevance floor .-> R[Refuse — LLM never called]
+```
+
 | Service | Stack | Responsibility |
 |---|---|---|
 | `client/` | React + Vite | UI, incl. the landing page and the free no-login lane |
