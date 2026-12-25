@@ -170,19 +170,44 @@ const SUGGEST_FALLBACK = [
   "What are the key points?",
   "Are there any important dates or deadlines?",
 ];
+const BRIEF_FALLBACK = {
+  docType: "Document",
+  keyPoints: [
+    "Read locally in memory — nothing is stored after your session.",
+    "Ask anything and every answer cites the page it came from.",
+  ],
+  actions: [],
+  risks: [],
+};
 const ANALYZE_FALLBACK = {
   summary: "A document you can chat with — ask it anything and every answer cites the page it came from.",
   questions: SUGGEST_FALLBACK,
+  brief: BRIEF_FALLBACK,
 };
-// One call that returns both a short summary and suggested questions.
+
+// A no-LLM brief built from the document's own opening sentences — used in MOCK.
+function heuristicBrief(chunks, filename) {
+  const points = chunks.slice(0, 5)
+    .map((c) => (c.text.split(/(?<=[.!?])\s+/)[0] || "").trim())
+    .filter((s) => s.length > 14 && tokenize(s).length >= 4)
+    .slice(0, 4);
+  return { docType: "Document", keyPoints: points.length ? points : BRIEF_FALLBACK.keyPoints, actions: [], risks: [] };
+}
+
+const cleanList = (v, n) => (Array.isArray(v) ? v.map((x) => String(x).trim()).filter((x) => x.length > 2).slice(0, n) : []);
+
+// One call that returns a summary, suggested questions, and a structured brief
+// (document type, key points, obligations/deadlines, risks) — the "AI analyst".
 async function analyzeDoc(chunks, filename) {
-  if (MOCK || chunks.length === 0) return ANALYZE_FALLBACK;
+  if (MOCK || chunks.length === 0) {
+    return { ...ANALYZE_FALLBACK, brief: heuristicBrief(chunks, filename) };
+  }
   try {
-    const sample = chunks.slice(0, 4).map((c) => c.text).join("\n\n").slice(0, 4000);
+    const sample = chunks.slice(0, 6).map((c) => c.text).join("\n\n").slice(0, 6000);
     const r = await client.chat.completions.create({
       model: LLM_MODEL,
       messages: [
-        { role: "system", content: 'Analyse a document excerpt. Reply with ONLY a JSON object (no markdown, no code fence): {"summary": a 2-3 sentence plain-language summary, "questions": an array of exactly 4 short specific questions a reader could ask, each under 12 words ending with "?"}.' },
+        { role: "system", content: 'You are a document analyst. Analyse the excerpt and reply with ONLY a JSON object (no markdown, no code fence): {"summary": a 2-3 sentence plain-language summary, "docType": a short label for the kind of document (e.g. "Residential lease", "Service agreement", "Employee handbook", "Research paper", "Report"), "keyPoints": array of 3-5 short factual bullets (the most important facts, figures or terms), "actions": array of 0-4 short bullets for obligations, deadlines or things the reader must do (empty if none), "risks": array of 0-4 short bullets flagging unusual terms, penalties, fees or things to watch (empty if none), "questions": array of exactly 4 short specific questions under 12 words each ending with "?"}.' },
         { role: "user", content: `Document: ${filename}\n\nExcerpt:\n${sample}` },
       ],
       temperature: 0.4,
@@ -190,13 +215,18 @@ async function analyzeDoc(chunks, filename) {
     const raw = (r.choices[0].message.content || "").trim();
     const parsed = JSON.parse(raw.slice(raw.indexOf("{"), raw.lastIndexOf("}") + 1));
     const summary = typeof parsed.summary === "string" && parsed.summary.trim() ? parsed.summary.trim() : ANALYZE_FALLBACK.summary;
-    const questions = Array.isArray(parsed.questions)
-      ? parsed.questions.map((q) => String(q).trim()).filter((q) => q.length > 3).slice(0, 4)
-      : [];
-    return { summary, questions: questions.length ? questions : SUGGEST_FALLBACK };
+    const questions = cleanList(parsed.questions, 4);
+    const brief = {
+      docType: typeof parsed.docType === "string" && parsed.docType.trim() ? parsed.docType.trim().slice(0, 40) : "Document",
+      keyPoints: cleanList(parsed.keyPoints, 5),
+      actions: cleanList(parsed.actions, 4),
+      risks: cleanList(parsed.risks, 4),
+    };
+    if (!brief.keyPoints.length) brief.keyPoints = heuristicBrief(chunks, filename).keyPoints;
+    return { summary, questions: questions.length ? questions : SUGGEST_FALLBACK, brief };
   } catch (e) {
     console.error("analyze error:", e.message);
-    return ANALYZE_FALLBACK;
+    return { ...ANALYZE_FALLBACK, brief: heuristicBrief(chunks, filename) };
   }
 }
 
@@ -316,8 +346,8 @@ app.post("/guest/upload", rateLimit, upload.single("file"), async (req, res) => 
 
     const sessionId = randomUUID();
     sessions.set(sessionId, { filename: name, chunks, created: Date.now() });
-    const { summary, questions } = await analyzeDoc(chunks, name);
-    res.json({ sessionId, filename: name, pages: pages.length, chunks: chunks.length, suggestions: questions, summary });
+    const { summary, questions, brief } = await analyzeDoc(chunks, name);
+    res.json({ sessionId, filename: name, pages: pages.length, chunks: chunks.length, suggestions: questions, summary, brief });
   } catch (e) {
     console.error("upload error:", e.message);
     res.status(500).json({ error: "Couldn't process that file: " + e.message });

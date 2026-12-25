@@ -15,6 +15,36 @@ function renderSnippet(s) {
   return <>“{text.slice(0, i)}<mark className="mg-mk">{hl}</mark>{text.slice(i + hl.length)}…”</>;
 }
 
+// The AI analyst's instant brief for an uploaded document: type, TL;DR, key
+// points, obligations/deadlines, and risks — generated the moment it's ready.
+function BriefPanel({ doc }) {
+  const b = doc.brief;
+  if (!b && !doc.summary) return null;
+  const section = (cls, label, icon, items) =>
+    items && items.length ? (
+      <div className={"mg-brief-sec " + cls}>
+        <div className="mg-brief-lbl">{icon}{label}</div>
+        <ul>{items.map((t, i) => <li key={i}>{t}</li>)}</ul>
+      </div>
+    ) : null;
+  return (
+    <div className="mg-brief">
+      <div className="mg-brief-head">
+        <span className="mg-brief-ic"><svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M6 3h8l4 4v14a1 1 0 01-1 1H6a1 1 0 01-1-1V4a1 1 0 011-1z" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" /><path d="M14 3v4h4" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" /></svg></span>
+        <div className="mg-brief-id">
+          <div className="mg-brief-name">{doc.short}</div>
+          {b && b.docType ? <div className="mg-brief-type">{b.docType}</div> : null}
+        </div>
+        <span className="mg-brief-tag"><svg width="11" height="11" viewBox="0 0 24 24" fill="none"><path d="M12 3l2 5 5 2-5 2-2 5-2-5-5-2 5-2 2-5z" fill="currentColor" /></svg>AI brief</span>
+      </div>
+      {doc.summary ? <p className="mg-brief-sum">{doc.summary}</p> : null}
+      {section("mg-brief-key", "Key points", <svg width="13" height="13" viewBox="0 0 24 24" fill="none"><path d="M4 7h16M4 12h16M4 17h10" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>, b && b.keyPoints)}
+      {section("mg-brief-act", "Obligations & dates", <svg width="13" height="13" viewBox="0 0 24 24" fill="none"><path d="M5 12l5 5L19 7" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" /></svg>, b && b.actions)}
+      {section("mg-brief-risk", "Watch-outs", <svg width="13" height="13" viewBox="0 0 24 24" fill="none"><path d="M12 4l9 16H3l9-16z" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" /><path d="M12 10v4M12 17h.01" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>, b && b.risks)}
+    </div>
+  );
+}
+
 // The trust layer: shows how much of an answer is grounded in the sources,
 // with a per-claim breakdown. This is the product's "answers you can trust" core.
 function VerifyPanel({ v }) {
@@ -152,7 +182,7 @@ export default function TryPage() {
         return;
       }
       if (!r.ok) throw new Error(data.error || "Upload failed");
-      setDocs((d) => d.map((x) => (x.id === id ? { ...x, status: "ready", stage: `Ready · ${data.pages} page${data.pages === 1 ? "" : "s"}`, sessionId: data.sessionId, pages: data.pages, suggestions: data.suggestions || [], summary: data.summary || "" } : x)));
+      setDocs((d) => d.map((x) => (x.id === id ? { ...x, status: "ready", stage: `Ready · ${data.pages} page${data.pages === 1 ? "" : "s"}`, sessionId: data.sessionId, pages: data.pages, suggestions: data.suggestions || [], summary: data.summary || "", brief: data.brief || null } : x)));
     } catch (e) {
       clearInterval(iv);
       const down = /failed to fetch|networkerror|load failed/i.test(e.message);
@@ -424,16 +454,10 @@ export default function TryPage() {
                   {hasReadyDoc ? (
                     <>
                       <h2>{readyDocs.length === 1 ? "Ask your document anything" : `Ask across your ${readyDocs.length} documents`}</h2>
-                      {readyDocs.some((d) => d.summary) && (
-                        <div className="mg-summaries">
-                          {readyDocs.filter((d) => d.summary).map((d) => (
-                            <div className="mg-sumcard" key={d.id}>
-                              <div className="mg-sumname">
-                                <svg width="13" height="13" viewBox="0 0 24 24" fill="none"><path d="M6 3h8l4 4v14a1 1 0 01-1 1H6a1 1 0 01-1-1V4a1 1 0 011-1z" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" /><path d="M14 3v4h4" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" /></svg>
-                                {shorten(d.name)}
-                              </div>
-                              <div className="mg-sumtext">{d.summary}</div>
-                            </div>
+                      {readyDocs.some((d) => d.summary || d.brief) && (
+                        <div className="mg-briefs">
+                          {readyDocs.filter((d) => d.summary || d.brief).map((d) => (
+                            <BriefPanel key={d.id} doc={d} />
                           ))}
                         </div>
                       )}

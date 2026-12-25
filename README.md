@@ -126,9 +126,12 @@ PDF" demos stop at. Everything runs in memory for a session — nothing is store
   ("tell me more about that") resolve, while every fact still comes from the
   document.
 
-**On upload**, one model call returns both a short **summary** and four
-document-specific **suggested questions**, so a new visitor sees what they can
-ask instead of a blank box.
+**On upload — the AI analyst brief.** One model call reads the document and
+returns a structured brief shown before you ask anything: the **document type**,
+a plain-language **summary**, the **key points**, any **obligations and
+deadlines**, and **risks or watch-outs** (unusual terms, fees, penalties) — plus
+four document-specific **suggested questions**. So a 40-page lease or contract
+becomes an at-a-glance report instead of a blank box.
 
 **Guardrails:** per-IP rate limiting, a strict grounding prompt, the refusal
 floor, and session-only memory (nothing persisted).

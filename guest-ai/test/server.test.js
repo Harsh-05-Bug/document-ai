@@ -70,6 +70,11 @@ test("upload returns a summary and suggested questions", async () => {
   const { body } = await uploadText(A.base, "s.txt", "The lease term is 12 months. Rent is 2400 per month.");
   assert.ok(Array.isArray(body.suggestions) && body.suggestions.length >= 1, "returns suggestions");
   assert.ok(typeof body.summary === "string" && body.summary.length > 0, "returns a summary");
+  // the AI analyst brief
+  assert.ok(body.brief, "returns an analyst brief");
+  assert.ok(typeof body.brief.docType === "string", "brief has a document type");
+  assert.ok(Array.isArray(body.brief.keyPoints) && body.brief.keyPoints.length >= 1, "brief has key points");
+  assert.ok(Array.isArray(body.brief.actions) && Array.isArray(body.brief.risks), "brief has actions and risks arrays");
 });
 
 test("ask returns an answer that cites the source file", async () => {
