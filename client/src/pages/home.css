@@ -186,6 +186,13 @@
 .mg-foot .mg-fbrand{display:flex;align-items:center;gap:10px;font-family:var(--serif);font-weight:900;font-size:19px;color:var(--ink)}
 .mg-foot .mg-fnav{display:flex;gap:22px;flex-wrap:wrap;font-size:14px}
 .mg-foot .mg-fnav a:hover{color:var(--ink)}
+.mg-sigbar{display:flex;justify-content:center;margin-top:30px;padding-top:22px;border-top:1px solid var(--line)}
+.mg-sig{display:inline-flex;align-items:center;gap:7px;font-size:13px;font-weight:600;color:var(--muted)}
+.mg-sig strong{font-weight:800;background:linear-gradient(90deg,var(--grape),var(--pink),var(--tangerine),var(--grape));background-size:200% 100%;-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;animation:sigShine 5s linear infinite}
+@keyframes sigShine{to{background-position:-200% 0}}
+.mg-sig-spark{color:var(--tangerine);display:inline-flex;animation:sparkTwinkle 2.4s ease-in-out infinite}
+@keyframes sparkTwinkle{0%,100%{opacity:.6;transform:scale(.9) rotate(0deg)}50%{opacity:1;transform:scale(1.15) rotate(18deg)}}
+@media (prefers-reduced-motion: reduce){.mg-sig strong,.mg-sig-spark{animation:none}}
 .mg-protonote{font-size:12.5px;color:var(--muted);margin-top:22px;text-align:center;opacity:.8}
 
 /* responsive */

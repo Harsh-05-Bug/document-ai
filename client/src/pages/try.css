@@ -266,6 +266,20 @@
 .mg-composer .mg-send:hover{transform:translateY(-1px)}
 .mg-composer .mg-send:disabled{opacity:.4;cursor:not-allowed;transform:none}
 .mg-composer .mg-foot{max-width:720px;margin:9px auto 0;font-size:11.5px;color:var(--muted);text-align:center}
+/* voice input mic */
+.mg-mic{width:42px;height:42px;border-radius:12px;border:1px solid var(--line);background:var(--surface);color:var(--muted);display:grid;place-items:center;flex:none;cursor:pointer;transition:color .15s,border-color .15s,background .15s}
+.mg-mic:hover{border-color:var(--grape);color:var(--grape)}
+.mg-mic.on{background:var(--pink);border-color:var(--pink);color:#fff;animation:micPulse 1.3s ease-in-out infinite}
+@keyframes micPulse{0%,100%{box-shadow:0 0 0 0 color-mix(in srgb,var(--pink) 55%,transparent)}70%{box-shadow:0 0 0 8px transparent}}
+/* read-aloud active */
+.mg-actbtn.mg-act-on{color:var(--grape);border-color:var(--grape)}
+/* signature */
+.mg-sig{display:flex;align-items:center;justify-content:center;gap:6px;margin:12px auto 2px;font-size:12px;font-weight:600;color:var(--muted);letter-spacing:.01em}
+.mg-sig strong{font-weight:800;background:linear-gradient(90deg,var(--grape),var(--pink),var(--tangerine),var(--grape));background-size:200% 100%;-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;animation:sigShine 5s linear infinite}
+@keyframes sigShine{to{background-position:-200% 0}}
+.mg-sig-spark{color:var(--tangerine);display:inline-flex;animation:sparkTwinkle 2.4s ease-in-out infinite}
+@keyframes sparkTwinkle{0%,100%{opacity:.6;transform:scale(.9) rotate(0deg)}50%{opacity:1;transform:scale(1.15) rotate(18deg)}}
+@media (prefers-reduced-motion: reduce){.mg-sig strong,.mg-sig-spark,.mg-mic.on{animation:none}}
 
 /* buttons reused here */
 .mg-btn{display:inline-flex;align-items:center;gap:9px;font-family:var(--sans);font-weight:600;font-size:15px;padding:12px 20px;border-radius:999px;border:none;cursor:pointer;text-decoration:none}

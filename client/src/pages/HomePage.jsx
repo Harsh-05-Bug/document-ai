@@ -339,6 +339,14 @@ export default function HomePage() {
             <Link to="/login">Sign in</Link>
           </nav>
         </div>
+        <div className="mg-wrap mg-sigbar">
+          <span className="mg-sig">
+            <span className="mg-sig-spark" aria-hidden="true">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M12 2l2.2 5.8L20 10l-5.8 2.2L12 18l-2.2-5.8L4 10l5.8-2.2L12 2z" fill="currentColor" /></svg>
+            </span>
+            Designed &amp; built by <strong>Harsh</strong>
+          </span>
+        </div>
       </footer>
     </div>
   );

@@ -7,6 +7,26 @@ import { SAMPLES } from "./samples.js";
 import { useUiLang, makeT, UI_LANGS } from "./i18n.js";
 import "./try.css";
 
+// Map our language codes to BCP-47 tags for speech (voice input + read-aloud).
+const LANG_BCP = {
+  en: "en-US", hi: "hi-IN", bn: "bn-IN", ta: "ta-IN", te: "te-IN", mr: "mr-IN",
+  gu: "gu-IN", kn: "kn-IN", ml: "ml-IN", pa: "pa-IN", ur: "ur-PK", or: "or-IN",
+  es: "es-ES", fr: "fr-FR", de: "de-DE", pt: "pt-PT", ar: "ar-SA", zh: "zh-CN",
+  ja: "ja-JP", ru: "ru-RU",
+};
+const getSpeechRecognition = () =>
+  (typeof window !== "undefined" && (window.SpeechRecognition || window.webkitSpeechRecognition)) || null;
+const hasTTS = () => typeof window !== "undefined" && "speechSynthesis" in window;
+
+// Strip markdown and citation markers so read-aloud sounds natural.
+function plainForSpeech(text) {
+  return (text || "")
+    .replace(/\[\d+(?:\s*,\s*\d+)*\]/g, "")
+    .replace(/[*_`#>]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 // Render a source snippet, marking the exact sentence the answer rests on.
 function renderSnippet(s) {
   const text = s.snippet || "";
@@ -170,6 +190,9 @@ export default function TryPage() {
   const t = makeT(uiLang);
   const [deep, setDeep] = useState(false);        // agentic "Deep dive" research mode
   const [lang, setLang] = useState("auto");       // answer language
+  const [listening, setListening] = useState(false); // voice input active
+  const [speakingId, setSpeakingId] = useState(null); // message being read aloud
+  const recognitionRef = useRef(null);
   const [docs, setDocs] = useState([]);           // {id,name,short,status,stage,sessionId,pages,file}
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState("");
@@ -433,6 +456,40 @@ export default function TryPage() {
     setGuestHandoff(files.length ? { files } : null);
   }
 
+  // Voice input: dictate a question with the browser's speech recognition.
+  function toggleMic() {
+    const SR = getSpeechRecognition();
+    if (!SR) return;
+    if (listening) { try { recognitionRef.current && recognitionRef.current.stop(); } catch (e) { /* ignore */ } return; }
+    const rec = new SR();
+    rec.lang = LANG_BCP[lang] || LANG_BCP[uiLang] || "en-US";
+    rec.interimResults = true;
+    rec.continuous = false;
+    rec.onresult = (e) => {
+      const txt = Array.from(e.results).map((r) => r[0].transcript).join("");
+      setInput(txt);
+    };
+    rec.onend = () => setListening(false);
+    rec.onerror = () => setListening(false);
+    recognitionRef.current = rec;
+    setListening(true);
+    try { rec.start(); } catch (e) { setListening(false); }
+  }
+
+  // Read an answer aloud, in the answer's language where we know it.
+  function speakAnswer(m) {
+    if (!hasTTS()) return;
+    const synth = window.speechSynthesis;
+    if (speakingId === m.id) { synth.cancel(); setSpeakingId(null); return; }
+    synth.cancel();
+    const u = new SpeechSynthesisUtterance(plainForSpeech(m.answer));
+    if (lang !== "auto" && LANG_BCP[lang]) u.lang = LANG_BCP[lang];
+    u.onend = () => setSpeakingId(null);
+    u.onerror = () => setSpeakingId(null);
+    setSpeakingId(m.id);
+    synth.speak(u);
+  }
+
   // Clicking a [n] chip in an answer scrolls to that source card and flashes it.
   function scrollToSource(messageId, n) {
     const el = document.getElementById("cite-" + messageId + "-" + n);
@@ -675,6 +732,13 @@ export default function TryPage() {
                                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none"><rect x="9" y="9" width="11" height="11" rx="2" stroke="currentColor" strokeWidth="2" /><path d="M5 15V5a2 2 0 012-2h8" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>
                                 {copiedId === m.id ? t("copied") : t("copy")}
                               </button>
+                              {hasTTS() && (
+                                <button className={"mg-actbtn" + (speakingId === m.id ? " mg-act-on" : "")} onClick={() => speakAnswer(m)} title="Read aloud">
+                                  {speakingId === m.id
+                                    ? <><svg width="13" height="13" viewBox="0 0 24 24" fill="none"><rect x="6" y="5" width="4" height="14" rx="1" fill="currentColor" /><rect x="14" y="5" width="4" height="14" rx="1" fill="currentColor" /></svg>Stop</>
+                                    : <><svg width="13" height="13" viewBox="0 0 24 24" fill="none"><path d="M4 9v6h4l5 4V5L8 9H4z" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" /><path d="M16 8.5a4 4 0 010 7" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>Listen</>}
+                                </button>
+                              )}
                             </div>
                           )}
                           {!m.streaming && m.sources.length > 0 && (
@@ -785,11 +849,22 @@ export default function TryPage() {
                 onChange={(e) => setInput(e.target.value)}
                 onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }}
               />
+              {getSpeechRecognition() && (
+                <button className={"mg-mic" + (listening ? " on" : "")} aria-label="Voice input" title="Speak your question" onClick={toggleMic}>
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><rect x="9" y="3" width="6" height="11" rx="3" stroke="currentColor" strokeWidth="2" /><path d="M5 11a7 7 0 0014 0M12 18v3" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>
+                </button>
+              )}
               <button className="mg-send" aria-label="Send" disabled={busy || !input.trim()} onClick={send}>
                 <svg width="19" height="19" viewBox="0 0 24 24" fill="none"><path d="M5 12h14M13 6l6 6-6 6" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></svg>
               </button>
             </div>
             <div className="mg-foot">{t("foot")}</div>
+            <div className="mg-sig">
+              <span className="mg-sig-spark" aria-hidden="true">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none"><path d="M12 2l2.2 5.8L20 10l-5.8 2.2L12 18l-2.2-5.8L4 10l5.8-2.2L12 2z" fill="currentColor" /></svg>
+              </span>
+              Crafted by <strong>Harsh</strong>
+            </div>
           </div>
         </section>
       </div>
