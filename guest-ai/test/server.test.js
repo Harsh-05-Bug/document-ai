@@ -122,6 +122,32 @@ test("deep dive plans sub-questions and returns a cited, verified report", async
   assert.ok(body.verification && typeof body.verification.score === "number", "report is verified");
 });
 
+test("compare returns a column per document with sources", async () => {
+  const a = await uploadText(A.base, "planA.txt", "Plan A costs 19 dollars per month. Refunds within 30 days.");
+  const b = await uploadText(A.base, "planB.txt", "Plan B costs 49 dollars per month. No refunds after purchase.");
+  const r = await fetch(A.base + "/guest/compare", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ sessionIds: [a.body.sessionId, b.body.sessionId], question: "price and refunds" }),
+  });
+  const body = await r.json();
+  assert.equal(r.status, 200);
+  assert.equal(body.mode, "compare");
+  assert.equal(body.docs.length, 2, "two documents compared");
+  assert.equal(body.columns.length, 2, "one column per document");
+  assert.ok(Array.isArray(body.sources) && body.sources.length >= 1, "comparison cites sources");
+});
+
+test("compare needs at least two documents", async () => {
+  const a = await uploadText(A.base, "solo.txt", "Only one document here.");
+  const r = await fetch(A.base + "/guest/compare", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ sessionIds: [a.body.sessionId] }),
+  });
+  assert.equal(r.status, 400, "rejects a single document");
+});
+
 test("ask accepts a language preference", async () => {
   const up = await uploadText(A.base, "multi.txt", "The warranty period is 24 months from purchase.");
   const { status, body } = await ask(A.base, { sessionIds: [up.body.sessionId], question: "how long is the warranty?", lang: "es" });

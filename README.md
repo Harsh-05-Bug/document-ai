@@ -181,6 +181,10 @@ PDF" demos stop at. Everything runs in memory for a session — nothing is store
   *synthesises* one structured, cited report — and the answer is verified like
   any other. Plan → act → write, with the plan and per-step source counts shown
   in the UI. This is agentic RAG, not a single lookup.
+- **Compare documents.** With two or more documents loaded, one click researches
+  the same question against each separately and lays the answers out side by
+  side — a column per document with its own citations, plus a summary of the key
+  differences. Great for contract versions, competing offers, or policy sets.
 - **Multilingual.** Ask in any language, about a document in any language, and
   pick the answer's language from the composer — 20 languages in the picker,
   including 11 Indian languages (Hindi, Bengali, Tamil, Telugu, Marathi,
@@ -188,7 +192,10 @@ PDF" demos stop at. Everything runs in memory for a session — nothing is store
   the 100+ the model supports. Retrieval is cross-lingual out of the box (the
   Gemini embeddings are multilingual); the model answers, briefs and summarises
   in the chosen language, and the refusal signal is a language-independent
-  sentinel so "I don't know" is detected whatever the language.
+  sentinel so "I don't know" is detected whatever the language. The **interface
+  itself** is internationalised too — a small i18n layer with an interface-language
+  switcher (English, हिन्दी, Español, Français, Deutsch, with graceful English
+  fallback), separate from the answer-language control.
 
 **On upload — the AI analyst brief.** One model call reads the document and
 returns a structured brief shown before you ask anything: the **document type**,

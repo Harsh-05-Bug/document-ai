@@ -545,6 +545,100 @@ app.post("/guest/deepdive", rateLimit, async (req, res) => {
   }
 });
 
+// ------------------------------ compare documents ------------------------
+// Research the same question against each document separately, then lay the
+// answers out side by side with a short summary of the key differences.
+
+function mockComparison(question, docNames, sources, perDoc) {
+  const columns = perDoc.map((pd) => ({
+    bullets: pd.refs.slice(0, 3).map((idx) => {
+      const s = sources[idx - 1];
+      const text = s ? (bestSentence(s.text, tokenize(question)) || s.text.slice(0, 140)).trim() : "";
+      return { text, source: idx };
+    }),
+  }));
+  return { columns, differences: "(Mock) With your real key this summarises the key differences between the documents." };
+}
+
+async function synthesizeComparison(question, docNames, sources, perDoc) {
+  if (MOCK || !client || sources.length === 0) return mockComparison(question, docNames, sources, perDoc);
+  try {
+    const context = sources.map((c, i) => `[${i + 1}] (${c.filename}) ${c.text}`).join("\n\n");
+    const docList = docNames.map((n, i) => `Document ${i + 1}: ${n}`).join("\n");
+    const r = await client.chat.completions.create({
+      model: LLM_MODEL,
+      messages: [
+        { role: "system", content: 'Compare the documents on the QUESTION using ONLY the SOURCES. For each document, in order, give 2-4 short bullet points of what IT says about the question, each citing its source number. Then give one sentence on the key differences. Reply with ONLY JSON: {"columns":[{"bullets":[{"text":"...","source":<n>}]}], "differences":"..."} with exactly one column per document, in order. ' + langInstruction("auto") },
+        { role: "user", content: `QUESTION:\n${question}\n\nDOCUMENTS:\n${docList}\n\nSOURCES:\n${context}` },
+      ],
+      temperature: 0.3,
+    });
+    const raw = (r.choices[0].message.content || "").trim();
+    const parsed = JSON.parse(raw.slice(raw.indexOf("{"), raw.lastIndexOf("}") + 1));
+    const columns = docNames.map((_, i) => {
+      const col = Array.isArray(parsed.columns) ? parsed.columns[i] : null;
+      const bullets = col && Array.isArray(col.bullets)
+        ? col.bullets.map((b) => ({ text: String(b.text || "").trim(), source: Number.isInteger(b.source) && b.source >= 1 && b.source <= sources.length ? b.source : null })).filter((b) => b.text)
+        : [];
+      return { bullets };
+    });
+    return { columns, differences: String(parsed.differences || "").trim() };
+  } catch (e) {
+    console.error("compare synth error:", e.message);
+    return mockComparison(question, docNames, sources, perDoc);
+  }
+}
+
+app.post("/guest/compare", rateLimit, async (req, res) => {
+  try {
+    let { sessionIds, question } = req.body || {};
+    if (!Array.isArray(sessionIds)) sessionIds = [];
+    const active = sessionIds.map((id) => sessions.get(id)).filter(Boolean);
+    if (active.length < 2) return res.status(400).json({ error: "Add at least two documents to compare." });
+    question = (question && question.trim()) || "Compare these documents — key terms and notable differences.";
+
+    const now = Date.now();
+    const globalSources = [];
+    const indexOfPassage = new Map();
+    const perDoc = [];
+    for (const s of active) {
+      s.created = now;
+      const pool = s.chunks.map((c) => ({ text: c.text, page: c.page, embedding: c.embedding, filename: s.filename }));
+      const { top } = await retrieve(pool, question);
+      const refs = [];
+      for (const c of top) {
+        const key = s.filename + "::" + c.text.slice(0, 120);
+        let idx = indexOfPassage.get(key);
+        if (idx === undefined) { globalSources.push(c); idx = globalSources.length; indexOfPassage.set(key, idx); }
+        if (!refs.includes(idx)) refs.push(idx);
+      }
+      perDoc.push({ docName: s.filename, refs });
+    }
+
+    const qTokens = tokenize(question);
+    const sources = globalSources.map((c, i) => {
+      const sentence = bestSentence(c.text, qTokens);
+      let snippet, highlight;
+      if (sentence) {
+        const idx = c.text.indexOf(sentence);
+        const start = Math.max(0, idx - 40);
+        snippet = (start > 0 ? "…" : "") + c.text.slice(start, Math.min(c.text.length, idx + sentence.length + 60)).trim();
+        highlight = sentence.slice(0, 220);
+      } else {
+        snippet = c.text.slice(0, 160).trim();
+        highlight = "";
+      }
+      return { index: i + 1, filename: c.filename, page: c.page, score: Math.round((c.score || 0) * 100), snippet, highlight };
+    });
+
+    const comp = await synthesizeComparison(question, active.map((s) => s.filename), globalSources, perDoc);
+    res.json({ mode: "compare", question, docs: active.map((s) => s.filename), columns: comp.columns, differences: comp.differences, sources });
+  } catch (e) {
+    console.error("compare error:", e.message);
+    res.status(500).json({ error: "Compare failed: " + e.message });
+  }
+});
+
 app.post("/guest/ask", rateLimit, async (req, res) => {
   try {
     let { sessionId, sessionIds, question, history, lang } = req.body || {};

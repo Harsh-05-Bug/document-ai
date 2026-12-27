@@ -4,6 +4,7 @@ import { setGuestHandoff } from "./guestHandoff.js";
 import { renderMarkdown } from "./markdown.jsx";
 import { useTheme, ThemeIcon } from "./theme.jsx";
 import { SAMPLES } from "./samples.js";
+import { useUiLang, makeT, UI_LANGS } from "./i18n.js";
 import "./try.css";
 
 // Render a source snippet, marking the exact sentence the answer rests on.
@@ -13,6 +14,27 @@ function renderSnippet(s) {
   const i = hl ? text.indexOf(hl) : -1;
   if (i < 0) return <>“{text}…”</>;
   return <>“{text.slice(0, i)}<mark className="mg-mk">{hl}</mark>{text.slice(i + hl.length)}…”</>;
+}
+
+// Shared source list (used by answers, deep dives and comparisons).
+function SourceList({ m, t }) {
+  if (!m.sources || !m.sources.length) return null;
+  const label = m.sources.length === 1 ? (t ? t("oneSource") : "1 source") : m.sources.length + " " + (t ? t("sources") : "sources");
+  return (
+    <div className="mg-ansrc">
+      <div className="mg-lbl">{label}</div>
+      {m.sources.map((s) => (
+        <div className="mg-src" key={s.index} id={"cite-" + m.id + "-" + s.index}>
+          <span className="mg-ix">{s.index}</span>
+          <span>
+            <span className="mg-fn">{s.filename}</span>
+            <span className="mg-pg">page {s.page} · <b>{s.score}% match</b></span>
+            <span className="mg-snip">{renderSnippet(s)}</span>
+          </span>
+        </div>
+      ))}
+    </div>
+  );
 }
 
 // The AI analyst's instant brief for an uploaded document: type, TL;DR, key
@@ -106,6 +128,7 @@ const API = (import.meta.env && import.meta.env.VITE_GUEST_API_URL) || "http://l
 
 const TRACE = ["Reading your question", "Searching your document", "Writing an answer from the passages found"];
 const DEEP_TRACE = ["Planning the research", "Breaking it into sub-questions", "Researching each angle", "Synthesizing a cited report", "Verifying every claim"];
+const COMPARE_TRACE = ["Reading each document", "Researching the question in both", "Laying out the differences"];
 const LANGS = [
   { code: "auto", label: "Auto-detect" },
   { code: "en", label: "English" },
@@ -143,6 +166,8 @@ function shorten(name) {
 
 export default function TryPage() {
   const [dark, setDark] = useTheme();
+  const [uiLang, setUiLang] = useUiLang();         // interface language
+  const t = makeT(uiLang);
   const [deep, setDeep] = useState(false);        // agentic "Deep dive" research mode
   const [lang, setLang] = useState("auto");       // answer language
   const [docs, setDocs] = useState([]);           // {id,name,short,status,stage,sessionId,pages,file}
@@ -344,6 +369,40 @@ export default function TryPage() {
     ask(v);
   }
 
+  // Side-by-side comparison across the loaded documents.
+  async function compareDocs() {
+    if (busy || sessionIds.length < 2) return;
+    const q = input.trim();
+    setBusy(true);
+    setInput("");
+    const botId = nid();
+    setMessages((m) => [...m, { id: nid(), role: "user", text: q || "Compare my documents" }, { id: botId, role: "bot", phase: "thinking", comparing: true, traceStep: 0 }]);
+
+    let step = 0;
+    const iv = setInterval(() => {
+      step = Math.min(step + 1, COMPARE_TRACE.length - 1);
+      setMessages((m) => m.map((x) => (x.id === botId ? { ...x, traceStep: step } : x)));
+    }, 800);
+
+    try {
+      const r = await fetch(API + "/guest/compare", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sessionIds, question: q || undefined }),
+      });
+      const data = await r.json();
+      clearInterval(iv);
+      if (!r.ok) throw new Error(data.error || "Compare failed");
+      setMessages((m) => m.map((x) => (x.id === botId ? { ...x, phase: "compare", question: data.question, docs: data.docs || [], columns: data.columns || [], differences: data.differences || "", sources: data.sources || [] } : x)));
+    } catch (e) {
+      clearInterval(iv);
+      const down = /failed to fetch|networkerror|load failed/i.test(e.message);
+      setMessages((m) => m.map((x) => (x.id === botId ? { ...x, phase: "error", down, error: e.message } : x)));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   function copyAnswer(id, text) {
     if (!navigator.clipboard) return;
     navigator.clipboard.writeText(text).then(() => {
@@ -389,8 +448,8 @@ export default function TryPage() {
     <div className={"mg-try" + (dark ? " mg-dark" : "")}>
       <div className="mg-sessionbar">
         <span className="mg-flash" />
-        This is your private free session — nothing is saved. Close the tab and it&apos;s gone.
-        <Link to="/register" onClick={stashForSave}>Create an account to keep it →</Link>
+        {t("sessionBar")}
+        <Link to="/register" onClick={stashForSave}>{t("createAccount")}</Link>
       </div>
 
       <div className="mg-applayout">
@@ -399,11 +458,19 @@ export default function TryPage() {
           <div className="mg-sidehead">
             <h3>
               <svg width="17" height="17" viewBox="0 0 24 24" fill="none"><path d="M4 7a2 2 0 012-2h4l2 2h6a2 2 0 012 2v8a2 2 0 01-2 2H6a2 2 0 01-2-2V7z" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" /></svg>
-              Your documents
+              {t("yourDocuments")}
             </h3>
-            <button className="mg-themebtn" onClick={() => setDark((d) => !d)} aria-label="Toggle dark mode" title="Toggle dark mode">
-              <ThemeIcon dark={dark} />
-            </button>
+            <div className="mg-sidehead-ctrl">
+              <label className="mg-uilang" title={t("interface")}>
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="2" /><path d="M3 12h18M12 3c2.5 2.5 2.5 15 0 18M12 3c-2.5 2.5-2.5 15 0 18" stroke="currentColor" strokeWidth="2" /></svg>
+                <select value={uiLang} onChange={(e) => setUiLang(e.target.value)} aria-label={t("interface")}>
+                  {UI_LANGS.map((l) => <option key={l.code} value={l.code}>{l.label}</option>)}
+                </select>
+              </label>
+              <button className="mg-themebtn" onClick={() => setDark((d) => !d)} aria-label="Toggle dark mode" title="Toggle dark mode">
+                <ThemeIcon dark={dark} />
+              </button>
+            </div>
           </div>
 
           <div
@@ -416,15 +483,15 @@ export default function TryPage() {
             onDrop={onDrop}
           >
             <div className="mg-ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M12 16V4M12 4L7 9M12 4l5 5" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /><path d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" /></svg></div>
-            <b>Add a document</b>
-            <small>Drag a file here, or click to browse</small>
+            <b>{t("dropTitle")}</b>
+            <small>{t("dropBody")}</small>
           </div>
           <input ref={fileRef} type="file" style={{ display: "none" }} accept=".pdf,.docx,.txt,.csv,.md" onChange={onFile} />
           {uploadError && <div className="mg-uperr">{uploadError}</div>}
 
           {docs.length === 0 && (
             <div className="mg-sidesamples">
-              <div className="mg-samples-lbl">or try an example</div>
+              <div className="mg-samples-lbl">{t("orTryExample")}</div>
               {SAMPLES.map((s) => (
                 <button key={s.id} className="mg-sidesample" onClick={() => loadSample(s)}>
                   <span className="mg-sampleic"><SampleIcon name={s.icon} /></span>
@@ -454,7 +521,7 @@ export default function TryPage() {
             ))}
           </div>
 
-          <div className="mg-tip">Add one or more files — I&apos;ll search across all of them. Everything is read in memory for this session only, nothing saved.</div>
+          <div className="mg-tip">{t("sidebarHint")}</div>
         </aside>
 
         {/* chat */}
@@ -466,12 +533,12 @@ export default function TryPage() {
                 {messages.some((m) => m.role === "bot" && m.phase === "answer") && (
                   <button className="mg-newchat" onClick={exportChat} title="Download this chat as Markdown">
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M12 4v10M8 10l4 4 4-4" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /><path d="M5 19h14" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" /></svg>
-                    Export
+                    {t("export")}
                   </button>
                 )}
                 <button className="mg-newchat" onClick={newChat}>
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M12 5v14M5 12h14" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" /></svg>
-                  New chat
+                  {t("newChat")}
                 </button>
               </div>
             </div>
@@ -483,7 +550,7 @@ export default function TryPage() {
                   <div className="mg-orb"><svg width="34" height="34" viewBox="0 0 24 24" fill="none"><path d="M8 10h8M8 14h5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /><path d="M21 12a8 8 0 01-8 8H5l-1.5 1.5A1 1 0 012 20.8V12a8 8 0 018-8h3a8 8 0 018 8z" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" /></svg></div>
                   {hasReadyDoc ? (
                     <>
-                      <h2>{readyDocs.length === 1 ? "Ask your document anything" : `Ask across your ${readyDocs.length} documents`}</h2>
+                      <h2>{readyDocs.length === 1 ? t("askAnything") : `Ask across your ${readyDocs.length} documents`}</h2>
                       {readyDocs.some((d) => d.summary || d.brief) && (
                         <div className="mg-briefs">
                           {readyDocs.filter((d) => d.summary || d.brief).map((d) => (
@@ -498,10 +565,10 @@ export default function TryPage() {
                     </>
                   ) : (
                     <>
-                      <h2>Add a document to begin</h2>
-                      <p>Drop a PDF, text or CSV file into the panel on the left. Once it&apos;s ready, ask it anything and every answer cites the page it came from.</p>
+                      <h2>{t("addDocTitle")}</h2>
+                      <p>{t("addDocBody")}</p>
                       <div className="mg-samples">
-                        <div className="mg-samples-lbl">No file handy? Try an example</div>
+                        <div className="mg-samples-lbl">{t("noFileExample")}</div>
                         <div className="mg-samplerow">
                           {SAMPLES.map((s) => (
                             <button key={s.id} className="mg-samplebtn" onClick={() => loadSample(s)}>
@@ -539,7 +606,7 @@ export default function TryPage() {
                     <div className="mg-content">
                       {m.phase === "thinking" && (
                         <div className="mg-trace">
-                          {(m.deep ? DEEP_TRACE : TRACE).map((label, i) => (
+                          {(m.comparing ? COMPARE_TRACE : m.deep ? DEEP_TRACE : TRACE).map((label, i) => (
                             <div key={i} className={"mg-s" + (i < m.traceStep ? " mg-done" : i === m.traceStep ? " mg-active" : "")}>
                               <span className="mg-ri">
                                 {i < m.traceStep
@@ -581,7 +648,7 @@ export default function TryPage() {
                           {!m.streaming && m.confidence && (
                             <div className={"mg-conf mg-conf-" + m.confidence.level}>
                               <span className="mg-cdot" />
-                              {m.confidence.level === "high" ? "High confidence" : m.confidence.level === "medium" ? "Medium confidence" : "Low confidence — double-check this"}
+                              {m.confidence.level === "high" ? t("confHigh") : m.confidence.level === "medium" ? t("confMed") : t("confLow")}
                               <span className="mg-cscore">{m.confidence.score}% match</span>
                             </div>
                           )}
@@ -589,7 +656,7 @@ export default function TryPage() {
                             <details className="mg-tracebox">
                               <summary>
                                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none"><circle cx="11" cy="11" r="7" stroke="currentColor" strokeWidth="2" /><path d="M20 20l-3.5-3.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>
-                                How it found this
+                                {t("howFound")}
                               </summary>
                               <div className="mg-tracegrid">
                                 <div><b>{m.trace.passages}</b><span>passages searched</span></div>
@@ -606,13 +673,13 @@ export default function TryPage() {
                             <div className="mg-actions">
                               <button className="mg-actbtn" onClick={() => copyAnswer(m.id, m.answer)}>
                                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none"><rect x="9" y="9" width="11" height="11" rx="2" stroke="currentColor" strokeWidth="2" /><path d="M5 15V5a2 2 0 012-2h8" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>
-                                {copiedId === m.id ? "Copied!" : "Copy"}
+                                {copiedId === m.id ? t("copied") : t("copy")}
                               </button>
                             </div>
                           )}
                           {!m.streaming && m.sources.length > 0 && (
                             <div className="mg-ansrc">
-                              <div className="mg-lbl">{m.sources.length === 1 ? "1 source" : m.sources.length + " sources"}</div>
+                              <div className="mg-lbl">{m.sources.length === 1 ? t("oneSource") : m.sources.length + " " + t("sources")}</div>
                               {m.sources.map((s) => (
                                 <div className="mg-src" key={s.index} id={"cite-" + m.id + "-" + s.index}>
                                   <span className="mg-ix">{s.index}</span>
@@ -632,6 +699,33 @@ export default function TryPage() {
                               ))}
                             </div>
                           )}
+                        </>
+                      )}
+
+                      {m.phase === "compare" && (
+                        <>
+                          <div className="mg-cmp">
+                            <div className="mg-cmp-head">
+                              <svg width="15" height="15" viewBox="0 0 24 24" fill="none"><rect x="3" y="4" width="7" height="16" rx="1.5" stroke="currentColor" strokeWidth="2" /><rect x="14" y="4" width="7" height="16" rx="1.5" stroke="currentColor" strokeWidth="2" /></svg>
+                              Comparison · {m.docs.length} documents
+                            </div>
+                            {m.differences && <div className="mg-cmp-diff"><b>Key differences</b> {m.differences}</div>}
+                            <div className="mg-cmp-cols" style={{ gridTemplateColumns: `repeat(${Math.max(1, m.docs.length)}, minmax(0, 1fr))` }}>
+                              {m.docs.map((dn, ci) => (
+                                <div className="mg-cmp-col" key={ci}>
+                                  <div className="mg-cmp-dn"><span className="mg-cmp-badge">{ci + 1}</span>{shorten(dn)}</div>
+                                  <ul>
+                                    {(m.columns[ci] && m.columns[ci].bullets.length)
+                                      ? m.columns[ci].bullets.map((b, bi) => (
+                                          <li key={bi}>{b.text} {b.source ? <button type="button" className="mg-cite" onClick={() => scrollToSource(m.id, b.source)} title={"Jump to source " + b.source}>{b.source}</button> : null}</li>
+                                        ))
+                                      : <li className="mg-cmp-empty">No relevant content found here.</li>}
+                                  </ul>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                          <SourceList m={m} t={t} />
                         </>
                       )}
 
@@ -666,7 +760,7 @@ export default function TryPage() {
             <div className="mg-modebar">
               <button className={"mg-deeptoggle" + (deep ? " on" : "")} onClick={() => setDeep((v) => !v)} title="Agentic research: plans sub-questions, researches each, then writes one cited report">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none"><circle cx="11" cy="11" r="7" stroke="currentColor" strokeWidth="2" /><path d="M20 20l-3.5-3.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /><path d="M8 11h6M11 8v6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>
-                Deep dive
+                {t("deepDive")}
                 <span className="mg-deeptoggle-dot" />
               </button>
               <label className="mg-langpick" title="Answer in this language — ask in any language, about a document in any language">
@@ -675,12 +769,18 @@ export default function TryPage() {
                   {LANGS.map((l) => <option key={l.code} value={l.code}>{l.code === "auto" ? l.label : l.label}</option>)}
                 </select>
               </label>
-              <span className="mg-modehint">{deep ? "Plans sub-questions, researches each, then writes one cited report" : "Ask in any language · answers cite your document"}</span>
+              {readyDocs.length >= 2 && (
+                <button className="mg-cmpbtn" onClick={compareDocs} disabled={busy} title="Compare your documents side by side (type a focus first, or leave blank)">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none"><rect x="3" y="4" width="7" height="16" rx="1.5" stroke="currentColor" strokeWidth="2" /><rect x="14" y="4" width="7" height="16" rx="1.5" stroke="currentColor" strokeWidth="2" /></svg>
+                  {t("compare")}
+                </button>
+              )}
+              <span className="mg-modehint">{deep ? t("deepHintOn") : t("deepHintOff")}</span>
             </div>
             <div className="mg-inner">
               <textarea
                 rows={1}
-                placeholder={!hasReadyDoc ? "Add a document first, then ask…" : deep ? "Ask a big, multi-part question — I'll research it…" : "Ask about the document…"}
+                placeholder={!hasReadyDoc ? t("askPlaceholderNoDoc") : deep ? t("askPlaceholderDeep") : t("askPlaceholder")}
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
                 onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }}
@@ -689,7 +789,7 @@ export default function TryPage() {
                 <svg width="19" height="19" viewBox="0 0 24 24" fill="none"><path d="M5 12h14M13 6l6 6-6 6" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></svg>
               </button>
             </div>
-            <div className="mg-foot">Answers come only from your uploaded document · nothing is stored</div>
+            <div className="mg-foot">{t("foot")}</div>
           </div>
         </section>
       </div>
