@@ -32,6 +32,9 @@
 /* left: documents */
 .mg-docside{border-right:1px solid var(--line);background:var(--surface);padding:22px 18px;overflow:auto}
 .mg-sidehead{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px}
+.mg-docs-toggle{display:flex;align-items:center;gap:8px;flex:1;min-width:0;background:none;border:none;padding:0;text-align:left;cursor:default}
+.mg-docs-chevron{display:none}
+.mg-docside-body{display:block}
 .mg-sidehead-ctrl{display:flex;align-items:center;gap:7px;flex:none}
 .mg-uilang{display:inline-flex;align-items:center;gap:4px;background:var(--canvas);border:1px solid var(--line);border-radius:999px;padding:3px 6px 3px 9px;color:var(--muted);transition:border-color .15s,color .15s}
 .mg-uilang:hover{border-color:var(--grape);color:var(--grape)}
@@ -297,7 +300,39 @@
 .mg-btn-grape{background:var(--grape);color:#fff}
 .mg-btn-grape:hover{filter:brightness(1.05)}
 
+/* ---- tablet ---- */
 @media (max-width:860px){
-  .mg-applayout{grid-template-columns:1fr}
-  .mg-docside{border-right:none;border-bottom:1px solid var(--line)}
+  .mg-applayout{grid-template-columns:260px 1fr}
+}
+
+/* ---- phone: natural page scroll, collapsible docs, pinned composer ---- */
+@media (max-width:720px){
+  .mg-applayout{display:block}
+  .mg-docside{border-right:none;border-bottom:1px solid var(--line);overflow:visible;padding:14px 16px}
+  .mg-docside.collapsed{position:sticky;top:0;z-index:15;background:var(--surface)}
+  .mg-sidehead{margin-bottom:0}
+  .mg-docs-toggle{cursor:pointer}
+  .mg-docs-chevron{display:block;flex:none;color:var(--muted);transition:transform .2s}
+  .mg-docside.collapsed .mg-docs-chevron{transform:rotate(-90deg)}
+  .mg-docside-body{margin-top:14px}
+  .mg-docside.collapsed .mg-docside-body{display:none}
+  .mg-chat{display:block}
+  .mg-scroll{overflow:visible;height:auto;padding:18px 16px}
+  .mg-composer{position:sticky;bottom:0;z-index:16;padding:12px 16px;box-shadow:0 -10px 26px -16px rgba(0,0,0,.28)}
+  .mg-composer .mg-inner{max-width:none}
+  .mg-modebar{max-width:none;gap:8px}
+  .mg-modehint{display:none}
+  .mg-chips{justify-content:flex-start;gap:8px}
+  .mg-sessionbar{font-size:12.5px;padding:9px 14px;gap:8px}
+  .mg-empty{padding:14px 2px}
+  .mg-empty h2{font-size:26px}
+  .mg-briefs,.mg-summaries{max-width:none}
+  .mg-sig{margin-top:10px}
+}
+
+/* ---- small phone: trim the composer controls ---- */
+@media (max-width:420px){
+  .mg-uilang select{max-width:66px}
+  .mg-langpick select{max-width:92px}
+  .mg-deeptoggle,.mg-cmpbtn{padding:6px 10px}
 }

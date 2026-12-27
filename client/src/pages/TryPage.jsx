@@ -193,8 +193,10 @@ export default function TryPage() {
   const [listening, setListening] = useState(false); // voice input active
   const [speakingId, setSpeakingId] = useState(null); // message being read aloud
   const [feedback, setFeedback] = useState({});       // messageId -> "up" | "down"
+  const [docsOpen, setDocsOpen] = useState(true);      // documents panel (collapsible on mobile)
   const recognitionRef = useRef(null);
   const inputRef = useRef(null);
+  const didCollapse = useRef(false);
   const [docs, setDocs] = useState([]);           // {id,name,short,status,stage,sessionId,pages,file}
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState("");
@@ -222,7 +224,13 @@ export default function TryPage() {
 
   useEffect(() => {
     const el = scrollRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
+    if (!el) return;
+    // Desktop: the chat column scrolls internally. Mobile: the page scrolls.
+    if (el.scrollHeight > el.clientHeight + 4) {
+      el.scrollTop = el.scrollHeight;
+    } else {
+      window.scrollTo({ top: document.body.scrollHeight, behavior: "smooth" });
+    }
   }, [messages]);
 
   // ------------------------------- upload -------------------------------
@@ -394,6 +402,15 @@ export default function TryPage() {
     ask(v);
   }
 
+  // On a phone, collapse the documents panel once the first doc is ready so the
+  // chat takes the screen (one-time; the user can reopen it any time).
+  useEffect(() => {
+    if (!didCollapse.current && readyDocs.length >= 1 && typeof window !== "undefined" && window.innerWidth <= 820) {
+      setDocsOpen(false);
+      didCollapse.current = true;
+    }
+  }, [readyDocs.length]);
+
   // ⌘K / Ctrl+K jumps to the question box from anywhere.
   useEffect(() => {
     const onKey = (e) => {
@@ -532,12 +549,15 @@ export default function TryPage() {
 
       <div className="mg-applayout">
         {/* documents */}
-        <aside className="mg-docside">
+        <aside className={"mg-docside" + (docsOpen ? "" : " collapsed")}>
           <div className="mg-sidehead">
-            <h3>
-              <svg width="17" height="17" viewBox="0 0 24 24" fill="none"><path d="M4 7a2 2 0 012-2h4l2 2h6a2 2 0 012 2v8a2 2 0 01-2 2H6a2 2 0 01-2-2V7z" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" /></svg>
-              {t("yourDocuments")}
-            </h3>
+            <button className="mg-docs-toggle" onClick={() => setDocsOpen((v) => !v)} aria-expanded={docsOpen} aria-label={t("yourDocuments")}>
+              <h3>
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none"><path d="M4 7a2 2 0 012-2h4l2 2h6a2 2 0 012 2v8a2 2 0 01-2 2H6a2 2 0 01-2-2V7z" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" /></svg>
+                {t("yourDocuments")}{readyDocs.length > 0 ? ` (${readyDocs.length})` : ""}
+              </h3>
+              <svg className="mg-docs-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 9l6 6 6-6" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></svg>
+            </button>
             <div className="mg-sidehead-ctrl">
               <label className="mg-uilang" title={t("interface")}>
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="2" /><path d="M3 12h18M12 3c2.5 2.5 2.5 15 0 18M12 3c-2.5 2.5-2.5 15 0 18" stroke="currentColor" strokeWidth="2" /></svg>
@@ -551,6 +571,7 @@ export default function TryPage() {
             </div>
           </div>
 
+          <div className="mg-docside-body">
           <div
             className={"mg-drop" + (drag ? " mg-drag" : "")}
             role="button" tabIndex={0}
@@ -600,6 +621,7 @@ export default function TryPage() {
           </div>
 
           <div className="mg-tip">{t("sidebarHint")}</div>
+          </div>
         </aside>
 
         {/* chat */}

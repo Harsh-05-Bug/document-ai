@@ -223,4 +223,7 @@
   .mg-strip,.mg-perm{padding:30px}
   .mg-page .mg-citechip{right:10px}
   .mg-uhgrid{grid-template-columns:1fr}
+  .mg-nav .mg-row{gap:10px;height:62px}
+  .mg-navcta .mg-btn{padding:9px 15px;font-size:14px;white-space:nowrap}
+  .mg-foot .mg-frow{flex-direction:column;align-items:flex-start;gap:20px}
 }
