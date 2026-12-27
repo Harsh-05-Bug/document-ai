@@ -192,7 +192,9 @@ export default function TryPage() {
   const [lang, setLang] = useState("auto");       // answer language
   const [listening, setListening] = useState(false); // voice input active
   const [speakingId, setSpeakingId] = useState(null); // message being read aloud
+  const [feedback, setFeedback] = useState({});       // messageId -> "up" | "down"
   const recognitionRef = useRef(null);
+  const inputRef = useRef(null);
   const [docs, setDocs] = useState([]);           // {id,name,short,status,stage,sessionId,pages,file}
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState("");
@@ -390,6 +392,25 @@ export default function TryPage() {
     const v = input;
     setInput("");
     ask(v);
+  }
+
+  // ⌘K / Ctrl+K jumps to the question box from anywhere.
+  useEffect(() => {
+    const onKey = (e) => {
+      if ((e.metaKey || e.ctrlKey) && (e.key === "k" || e.key === "K")) {
+        e.preventDefault();
+        if (inputRef.current) inputRef.current.focus();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  // Ask a random suggested question — a fun way to start.
+  function surpriseMe() {
+    const pool = suggestedChips.length ? suggestedChips : CHIPS;
+    if (!pool.length || busy) return;
+    ask(pool[Math.floor(Math.random() * pool.length)]);
   }
 
   // Side-by-side comparison across the loaded documents.
@@ -618,6 +639,10 @@ export default function TryPage() {
                       <p>{suggestedChips.length ? "Here are some things you could ask:" : <>I&apos;ll answer only from {readyDocs.length === 1 ? "this document" : "these documents"} and show you the page behind every claim.</>}</p>
                       <div className="mg-chips">
                         {(suggestedChips.length ? suggestedChips : CHIPS).map((q) => (<button key={q} className="mg-chip" onClick={() => ask(q)}>{q}</button>))}
+                        <button className="mg-chip mg-chip-surprise" onClick={surpriseMe} title="Ask a random question">
+                          <svg width="13" height="13" viewBox="0 0 24 24" fill="none"><rect x="4" y="4" width="16" height="16" rx="3" stroke="currentColor" strokeWidth="2" /><circle cx="9" cy="9" r="1.3" fill="currentColor" /><circle cx="15" cy="15" r="1.3" fill="currentColor" /><circle cx="15" cy="9" r="1.3" fill="currentColor" /><circle cx="9" cy="15" r="1.3" fill="currentColor" /></svg>
+                          Surprise me
+                        </button>
                       </div>
                     </>
                   ) : (
@@ -739,6 +764,15 @@ export default function TryPage() {
                                     : <><svg width="13" height="13" viewBox="0 0 24 24" fill="none"><path d="M4 9v6h4l5 4V5L8 9H4z" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" /><path d="M16 8.5a4 4 0 010 7" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>Listen</>}
                                 </button>
                               )}
+                              <div className="mg-fb">
+                                <button className={"mg-fbbtn" + (feedback[m.id] === "up" ? " mg-fb-up" : "")} onClick={() => setFeedback((f) => ({ ...f, [m.id]: "up" }))} title="Helpful" aria-label="Helpful">
+                                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none"><path d="M7 22V11l5-9a3 3 0 013 3v4h4.5a2 2 0 011.95 2.46l-1.6 7A2 2 0 0117.9 22H7z" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" /><path d="M7 11H4a1 1 0 00-1 1v9a1 1 0 001 1h3" stroke="currentColor" strokeWidth="1.8" /></svg>
+                                </button>
+                                <button className={"mg-fbbtn" + (feedback[m.id] === "down" ? " mg-fb-down" : "")} onClick={() => setFeedback((f) => ({ ...f, [m.id]: "down" }))} title="Not helpful" aria-label="Not helpful">
+                                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none"><path d="M17 2v11l-5 9a3 3 0 01-3-3v-4H4.5a2 2 0 01-1.95-2.46l1.6-7A2 2 0 016.1 2H17z" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" /><path d="M17 13h3a1 1 0 001-1V3a1 1 0 00-1-1h-3" stroke="currentColor" strokeWidth="1.8" /></svg>
+                                </button>
+                                {feedback[m.id] && <span className="mg-fbthanks">Thanks!</span>}
+                              </div>
                             </div>
                           )}
                           {!m.streaming && m.sources.length > 0 && (
@@ -843,6 +877,7 @@ export default function TryPage() {
             </div>
             <div className="mg-inner">
               <textarea
+                ref={inputRef}
                 rows={1}
                 placeholder={!hasReadyDoc ? t("askPlaceholderNoDoc") : deep ? t("askPlaceholderDeep") : t("askPlaceholder")}
                 value={input}

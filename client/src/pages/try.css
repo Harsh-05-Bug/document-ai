@@ -273,6 +273,17 @@
 @keyframes micPulse{0%,100%{box-shadow:0 0 0 0 color-mix(in srgb,var(--pink) 55%,transparent)}70%{box-shadow:0 0 0 8px transparent}}
 /* read-aloud active */
 .mg-actbtn.mg-act-on{color:var(--grape);border-color:var(--grape)}
+/* surprise-me chip */
+.mg-chip-surprise{border-style:dashed;color:var(--grape);font-weight:600;display:inline-flex;align-items:center;gap:6px}
+.mg-chip-surprise:hover{background:var(--grape-soft);border-color:var(--grape)}
+/* answer feedback */
+.mg-fb{display:inline-flex;align-items:center;gap:4px;margin-left:2px}
+.mg-fbbtn{width:28px;height:26px;border-radius:8px;border:1px solid var(--line);background:none;color:var(--muted);display:grid;place-items:center;cursor:pointer;transition:color .14s,border-color .14s,background .14s}
+.mg-fbbtn:hover{color:var(--ink);border-color:var(--grape)}
+.mg-fbbtn.mg-fb-up{background:color-mix(in srgb,var(--aqua) 18%,var(--surface));border-color:var(--aqua);color:#0b7c68}
+.mg-fbbtn.mg-fb-down{background:color-mix(in srgb,var(--pink) 16%,var(--surface));border-color:var(--pink);color:#b11862}
+.mg-fbthanks{font-size:11.5px;font-weight:600;color:var(--muted);margin-left:3px;animation:mgFade .3s ease}
+@keyframes mgFade{from{opacity:0}to{opacity:1}}
 /* signature */
 .mg-sig{display:flex;align-items:center;justify-content:center;gap:6px;margin:12px auto 2px;font-size:12px;font-weight:600;color:var(--muted);letter-spacing:.01em}
 .mg-sig strong{font-weight:800;background:linear-gradient(90deg,var(--grape),var(--pink),var(--tangerine),var(--grape));background-size:200% 100%;-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;animation:sigShine 5s linear infinite}
